@@ -58,6 +58,7 @@ app.use('/api', require('./src/routes/branding'));
 app.use('/api', require('./src/routes/factory'));
 app.use('/api', require('./src/routes/leads'));
 app.use('/api', require('./src/routes/expenses'));
+app.use('/api', require('./src/routes/ai'));
 app.use('/api', employeeRoutes);
 app.use('/api', adminRoutes);
 
@@ -102,7 +103,7 @@ const PORT = process.env.PORT || 3000;
     }
   }
 
-  // 3) Bo'sh bazaga demo ma'lumot (bir marta; o'chirish: DEMO_DATA=false)
+  // 3) Demo ma'lumot faqat DEMO_DATA=true bo'lsa (odatda o'chiq — baza toza boshlanadi)
   require('./src/demo').maybeSeed().catch(e => console.error('Demo xatosi:', e.message));
 
   // 4) Qolgan tizimlar
