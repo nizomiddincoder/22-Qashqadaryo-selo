@@ -672,17 +672,17 @@ async function fProductForm(p) {
     return '<select class="inp" data-u="' + i + '" style="width:80px">' + opts.map(u => opt(u, u, r.unit)).join('') + '</select>';
   };
   const rowsHtml = () => st.rows.map((r, i) =>
-    '<div style="display:flex;gap:6px;align-items:center"><select class="inp" data-m="' + i + '" style="flex:2;min-width:0"><option value="">Xomashyo…</option>' +
+    '<div class="pf-row"><select class="inp" data-m="' + i + '" style="flex:1 1 140px;min-width:0"><option value="">Xomashyo…</option>' +
     mats.map(x => opt(x.id, x.name, r.material_id)).join('') + '</select>' +
-    '<input class="inp" data-q="' + i + '" inputmode="decimal" placeholder="Miqdor" value="' + esc(r.qty) + '" style="flex:1;min-width:0">' +
+    '<input class="inp" data-q="' + i + '" inputmode="decimal" placeholder="Miqdor" value="' + esc(r.qty) + '" style="flex:0 0 84px;min-width:0">' +
     unitSel(r, i) +
-    '<input class="inp" data-l="' + i + '" inputmode="decimal" placeholder="Poterya %" title="Poterya — xomashyoning shuncha foizi yo\'qoladi (to\'kiladi, kuyadi); shuncha ko\'proq sarflanadi" value="' + esc(r.loss) + '" style="width:92px">' +
+    '<input class="inp" data-l="' + i + '" inputmode="decimal" placeholder="Poterya %" title="Poterya — xomashyoning shuncha foizi yo\'qoladi (to\'kiladi, kuyadi); shuncha ko\'proq sarflanadi" value="' + esc(r.loss) + '" style="flex:0 0 104px;min-width:0">' +
     '<span class="num sm" id="pfLine' + i + '" style="width:76px;text-align:right"></span>' +
     (st.rows.length > 1 ? '<button class="icon-btn sm flat danger" data-rm="' + i + '" aria-label="Olib tashlash">' + icon('x', 's') + '</button>' : '<span style="width:34px"></span>') + '</div>').join('');
   const drawRows = () => { $('pfRows').innerHTML = rowsHtml(); calc(); };
   const exHtml = () => st.ex.map((x, i) =>
-    '<div style="display:flex;gap:6px;align-items:center"><select class="inp" data-xc="' + i + '" style="flex:1;min-width:0">' + EXP_CATS.map(c => opt(c, c, x.category)).join('') + '</select>' +
-    '<input class="inp" data-xa="' + i + '" inputmode="numeric" placeholder="Summa, so\'m" value="' + esc(x.amount) + '" style="flex:1;min-width:0">' +
+    '<div class="pf-row"><select class="inp" data-xc="' + i + '" style="flex:1 1 120px;min-width:0">' + EXP_CATS.map(c => opt(c, c, x.category)).join('') + '</select>' +
+    '<input class="inp" data-xa="' + i + '" inputmode="numeric" placeholder="Summa, so\'m" value="' + esc(x.amount) + '" style="flex:1 1 120px;min-width:0">' +
     '<button class="icon-btn sm flat danger" data-xrm="' + i + '" aria-label="Olib tashlash">' + icon('x', 's') + '</button></div>').join('');
   const drawEx = () => { $('pfEx').innerHTML = exHtml(); calc(); };
 
@@ -690,12 +690,15 @@ async function fProductForm(p) {
     '<div style="display:flex;gap:10px;align-items:flex-end"><label class="auth-lbl" style="flex:1;margin:0">Nomi<input class="inp" id="pfName" value="' + esc(p ? p.name : '') + '" placeholder="Masalan: Pechenye"></label>' +
     '<button class="btn ghost" type="button" id="pfImgBtn" title="Rasm qo\'shish (ixtiyoriy)" style="width:44px;height:44px;margin:0;cursor:pointer;flex:none;padding:0">' + (p && p.has_image ? '<img alt="" src="/api/products/' + p.id + '/image">' : icon('upload', 's')) + '</button>' +
     '<input type="file" id="pfImgFile" accept="image/png,image/jpeg,image/webp" hidden></div>' +
-    '<div class="p-title" style="margin:12px 0 6px;font-size:13px">Xomashyo <span class="muted sm" style="font-weight:400">(1 partiya)</span></div>' +
+    '<div class="pf-cols"><div class="pf-col">' +
+    '<div class="p-title" style="margin:12px 0 6px;font-size:14px">Xomashyo <span class="muted sm" style="font-weight:400">(1 partiya)</span></div>' +
     '<div id="pfRows" style="display:flex;flex-direction:column;gap:6px"></div>' +
     '<button class="btn ghost sm" id="pfAdd" style="margin-top:6px">' + icon('plus', 's') + 'Xomashyo</button>' +
-    '<div class="p-title" style="margin:12px 0 6px;font-size:13px">Xarajatlar <span class="muted sm" style="font-weight:400">(elektr, ishchi kuchi, transport... — 1 partiya)</span></div>' +
+    '</div><div class="pf-col">' +
+    '<div class="p-title" style="margin:12px 0 6px;font-size:14px">Xarajatlar <span class="muted sm" style="font-weight:400">(elektr, ishchi kuchi, transport...)</span></div>' +
     '<div id="pfEx" style="display:flex;flex-direction:column;gap:6px"></div>' +
     '<button class="btn ghost sm" id="pfExAdd" style="margin-top:6px">' + icon('plus', 's') + 'Xarajat</button>' +
+    '</div></div>' +
     '<div id="pfWarn" class="muted sm" style="color:var(--warning-strong);margin-top:6px" hidden>⚠ Ba\'zi xomashyo narxi yo\'q — tannarx to\'liq emas</div>' +
     '<div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">' +
     '<label class="auth-lbl" style="flex:1;min-width:180px;margin:0">Partiyadan chiqadi<span style="display:flex;gap:6px"><input class="inp" id="pfOut" inputmode="decimal" value="' + esc(p ? p.output_qty : 1) + '" placeholder="40" style="flex:1;min-width:0">' +
@@ -707,6 +710,7 @@ async function fProductForm(p) {
     '<div class="scard" style="padding:10px 12px"><div class="sc-l" id="pfLblCost">Tannarx (1 dona)</div><div class="sc-v num" id="pfCost" style="font-size:18px">0</div><div class="sc-s" id="pfCostSub"></div></div>' +
     '<div class="scard" style="padding:10px 12px"><div class="sc-l" id="pfLblProfit">Foyda (1 dona)</div><div class="sc-v num" id="pfProfit" style="font-size:18px">0</div></div></div>' +
     '<div class="modal-btns"><button class="btn ghost" id="pfNo">Bekor qilish</button><button class="btn" id="pfYes">Saqlash</button></div>', true);
+  { const md = document.querySelector('#modalRoot .modal'); if (md) md.classList.add('pf-modal'); }
   drawRows(); drawEx();
 
   $('pfNo').onclick = closeModal;
