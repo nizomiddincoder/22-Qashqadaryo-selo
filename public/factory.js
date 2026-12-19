@@ -5,7 +5,7 @@
    ========================================================== */
 'use strict';
 const FTABS = {};
-const UNITS = ['kg', 'gramm', 'dona', 'litr', 'ml', 'metr', 'qop', 'quti'];
+const UNITS = ['kg', 'gramm', 'tonna', 'dona', 'litr', 'ml', 'metr', 'm²', 'm³', 'qop', 'quti', 'kWh', 'soat', 'kun', 'km', 'so\'m'];
 const PROD_UNITS = ['dona', 'kg', 'gramm', 'litr', 'ml', 'metr', 'qop', 'quti', 'paket', 'juft'];
 const fq = n => String(Math.round(Number(n) * 1000) / 1000).replace('.', ',');
 const fnum = v => { const n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); return isFinite(n) ? n : 0; };
@@ -244,7 +244,7 @@ FTABS.warehouse = async function (el) {
     let h = '';
     if (F_WH_SUB !== 'prod') {
       const a = f(mats);
-      h += '<div class="panel" style="margin-bottom:14px"><div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('database') + '</span><div class="p-title">Xomashyo</div></div></div>' +
+      h += '<div class="panel" style="min-width:0"><div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('database') + '</span><div class="p-title">Xomashyo</div></div></div>' +
         '<div class="table-wrap"><table class="table"><thead><tr><th>Nomi</th><th class="r">Qoldiq</th><th class="r">Narxi</th><th class="r">Qiymati</th><th>Holat</th></tr></thead><tbody>' +
         (a.map(x => '<tr><td><b>' + esc(x.name) + '</b></td><td class="r num">' + fq(x.stock) + ' ' + esc(x.unit) + '</td>' +
           '<td class="r num">' + (x.price_uzs == null ? '<span class="badge b-warn nodot">kiritilmagan</span>' : fmt(x.price_uzs)) + '</td>' +
@@ -253,13 +253,14 @@ FTABS.warehouse = async function (el) {
     }
     if (F_WH_SUB !== 'mat') {
       const a = f(prods);
-      h += '<div class="panel"><div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('cart') + '</span><div class="p-title">Tayyor mahsulot</div></div></div>' +
+      h += '<div class="panel" style="min-width:0"><div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('cart') + '</span><div class="p-title">Tayyor mahsulot</div></div></div>' +
         '<div class="table-wrap"><table class="table"><thead><tr><th>Nomi</th><th class="r">Qoldiq</th><th class="r">Sotuv narxi</th><th class="r">Qiymati</th><th>Holat</th></tr></thead><tbody>' +
         (a.map(x => '<tr><td><b>' + esc(x.name) + '</b></td><td class="r num">' + fq(x.stock) + ' ' + esc(x.unit) + '</td>' +
           '<td class="r num">' + fmt(x.price_uzs) + '</td><td class="r num">' + fmt(Math.max(0, x.stock) * x.price_uzs) + '</td><td>' + low(x) + '</td></tr>').join('')
           || '<tr><td colspan="5"><div class="empty">Retseptli mahsulot yo\'q. «Mahsulot yaratish» bo\'limida retsept tuzing.</div></td></tr>') + '</tbody></table></div></div>';
     }
-    $('whBody').innerHTML = h;
+    // Xomashyo va tayyor mahsulot yonma-yon (ekran tor bo'lsa — ketma-ket)
+    $('whBody').innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:14px;align-items:start">' + h + '</div>';
   };
   draw();
   $('whSeg').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { F_WH_SUB = b.dataset.s; renderTab('warehouse'); } };
@@ -385,9 +386,11 @@ async function fMatStock(body) {
     const p = e.target.closest('[data-price]');
     if (p) {
       const m = d.materials.find(x => x.id === +p.dataset.price);
-      const v = await fPrompt(m.name + ' — joriy narx (so\'m / ' + m.unit + ')', [{ label: 'Narx', num: true, value: m.price_uzs == null ? '' : m.price_uzs }]);
+      const uOpts = (UNITS.includes(m.unit) ? UNITS : [m.unit].concat(UNITS)).map(u => [u, u]);
+      const v = await fPrompt(m.name + ' — narx va o\'lchov birligi', [{ label: 'Narx (so\'m / birlik)', num: true, value: m.price_uzs == null ? '' : m.price_uzs },
+        { label: 'O\'lchov birligi (masalan: elektr — kWh, ishchi kuchi — soat)', type: 'select', options: uOpts, value: m.unit }]);
       if (!v) return;
-      try { await api('/materials/' + m.id, { method: 'PATCH', body: { price_uzs: fnum(v[0]) } }); toast('Saqlandi', true); renderTab('materials'); } catch (err) { toast(err.message); }
+      try { await api('/materials/' + m.id, { method: 'PATCH', body: { price_uzs: fnum(v[0]), unit: v[1] } }); toast('Saqlandi', true); renderTab('materials'); } catch (err) { toast(err.message); }
     }
     const wo = e.target.closest('[data-wo]');
     if (wo) return fWriteoff(d.materials.find(x => x.id === +wo.dataset.wo), () => renderTab('materials'));

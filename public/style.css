@@ -1215,3 +1215,10 @@ th.att-c.now { color: var(--primary); }
   .chat-wrap.show-pane .chat-list{display:none}.chat-wrap.show-pane .chat-pane{display:flex}
   .chat-back{display:inline-flex}
 }
+
+/* Ombor: ikki jadval yonma-yon sig'ishi uchun ixcham */
+#whBody .table th, #whBody .table td { padding: 9px 8px; font-size: 13px; }
+#whBody .table .badge { font-size: 11px; padding: 2px 8px; }
+#whBody .p-head { padding-bottom: 6px; }
+
+#whBody .table { min-width: 0; }

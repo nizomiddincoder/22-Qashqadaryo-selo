@@ -381,6 +381,8 @@ async function initDb() {
 
   await q('INSERT INTO settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING');
   await q('ALTER TABLE settings ADD COLUMN IF NOT EXISTS lead_hook_key TEXT');
+  await q("UPDATE materials SET unit = 'kWh' WHERE unit = 'kg' AND name ~* '(elek|электр)'");
+  await q("UPDATE materials SET unit = 'soat' WHERE unit = 'kg' AND name ~* '(ishchi|ishchi kuch|ish kuchi|usta|xodim)'");
   await q("UPDATE settings SET lead_hook_key = md5(random()::text || clock_timestamp()::text) || md5(clock_timestamp()::text || random()::text) WHERE lead_hook_key IS NULL");
   const st = await getSettings();
   if (!st.jwt_secret && !process.env.JWT_SECRET) {
