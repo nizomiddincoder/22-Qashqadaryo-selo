@@ -1,4 +1,4 @@
-﻿/* ==========================================================
+/* ==========================================================
    Ishlab chiqarish moduli (xomashyo, dilerlar, kirim, mahsulot yaratish,
    davomat, moliya) + omborchi / mijoz / diler sahifalari.
    app.js dan OLDIN yuklanadi; app.js global funksiyalari chaqiruv paytida ishlatiladi.
@@ -164,7 +164,9 @@ async function fFinDetail(kind, sum) {
 /* ==========================================================
    CHIQIMLAR: umumiy chiqimlar + tannarxga taqsimlash (B usuli)
    ========================================================== */
-const EXP_CATS = ['Ijara', 'Elektr', 'Gaz', 'Suv', 'Transport', "Ta'mirlash", 'Reklama', 'Soliq', 'Boshqa'];
+const EXP_CATS = ['Ijara', 'Elektr', 'Ishchi kuchi', 'Gaz', 'Suv', 'Transport', "Ta'mirlash", 'Reklama', 'Soliq', 'Boshqa'];
+// Bular xomashyo emas — mahsulot yaratishdagi «Qo'shimcha xarajatlar»dan qo'shiladi
+const NOT_MATERIAL = /(elek|электр|ishchi|ish kuchi|ish haqi|oylik|transport|ijara|soliq|gaz\b|reklama)/i;
 let F_EXP_MONTH = '';
 
 // Chiqim qo'shish oynasi (Boshqaruv va Chiqimlar bo'limidan chaqiriladi). Saqlansa true qaytaradi
@@ -365,6 +367,7 @@ async function fCreateMaterial() {
     { label: 'Nomi', placeholder: 'Masalan: Un' },
     { label: 'O\'lchov birligi', type: 'select', options: UNITS.map(u => [u, u]), value: 'kg' }]);
   if (!v) return null;
+  if (NOT_MATERIAL.test(v[0])) { toast('Bu xomashyo emas. Elektr, ishchi kuchi, transport kabilarni mahsulot yaratishda «Qo\'shimcha xarajatlar»dan qo\'shing', false); return null; }
   try { return (await api('/materials', { method: 'POST', body: { name: v[0], unit: v[1] } })).id; }
   catch (e) { toast(e.message); return null; }
 }
@@ -673,39 +676,36 @@ async function fProductForm(p) {
     mats.map(x => opt(x.id, x.name, r.material_id)).join('') + '</select>' +
     '<input class="inp" data-q="' + i + '" inputmode="decimal" placeholder="Miqdor" value="' + esc(r.qty) + '" style="flex:1;min-width:0">' +
     unitSel(r, i) +
-    '<input class="inp" data-l="' + i + '" inputmode="decimal" placeholder="Poterya %" title="Poterya (yo\'qotish) foizi" value="' + esc(r.loss) + '" style="width:84px">' +
-    '<span class="num sm" id="pfLine' + i + '" style="width:84px;text-align:right"></span>' +
+    '<input class="inp" data-l="' + i + '" inputmode="decimal" placeholder="Poterya %" title="Poterya — xomashyoning shuncha foizi yo\'qoladi (to\'kiladi, kuyadi); shuncha ko\'proq sarflanadi" value="' + esc(r.loss) + '" style="width:92px">' +
+    '<span class="num sm" id="pfLine' + i + '" style="width:76px;text-align:right"></span>' +
     (st.rows.length > 1 ? '<button class="icon-btn sm flat danger" data-rm="' + i + '" aria-label="Olib tashlash">' + icon('x', 's') + '</button>' : '<span style="width:34px"></span>') + '</div>').join('');
   const drawRows = () => { $('pfRows').innerHTML = rowsHtml(); calc(); };
   const exHtml = () => st.ex.map((x, i) =>
     '<div style="display:flex;gap:6px;align-items:center"><select class="inp" data-xc="' + i + '" style="flex:1;min-width:0">' + EXP_CATS.map(c => opt(c, c, x.category)).join('') + '</select>' +
-    '<input class="inp" data-xa="' + i + '" inputmode="numeric" placeholder="Summa (so\'m, bir partiya)" value="' + esc(x.amount) + '" style="flex:1;min-width:0">' +
+    '<input class="inp" data-xa="' + i + '" inputmode="numeric" placeholder="Summa, so\'m" value="' + esc(x.amount) + '" style="flex:1;min-width:0">' +
     '<button class="icon-btn sm flat danger" data-xrm="' + i + '" aria-label="Olib tashlash">' + icon('x', 's') + '</button></div>').join('');
   const drawEx = () => { $('pfEx').innerHTML = exHtml(); calc(); };
 
-  openModal('<h3>' + icon('sparkle') + (st.id ? 'Mahsulotni tahrirlash' : 'Mahsulot yaratish') + '</h3>' +
-    '<label class="auth-lbl">Mahsulot nomi<input class="inp" id="pfName" value="' + esc(p ? p.name : '') + '" placeholder="Masalan: Pechenye"></label>' +
-    '<div style="display:flex;gap:12px;align-items:center;margin-top:12px"><div class="brand-prev logo" id="pfImgPrev" style="width:64px;height:64px;margin:0">' + (p && p.has_image ? '<img alt="" src="/api/products/' + p.id + '/image">' : icon('box')) + '</div>' +
-    '<div><button class="btn ghost sm" type="button" id="pfImgBtn">' + icon('upload', 's') + 'Mahsulot rasmi (ixtiyoriy)</button><input type="file" id="pfImgFile" accept="image/png,image/jpeg,image/webp" hidden></div></div>' +
-    '<div class="p-title" style="margin:14px 0 4px">Standart retsept (bir partiya) <span class="muted sm" style="font-weight:400">— ixtiyoriy</span></div>' +
-    '<div class="muted sm" style="margin-bottom:8px">Quyida bir partiyaga ketadigan xomashyoni yozing, so\'ng shu partiyadan nechta mahsulot chiqishini kiriting. Masalan: 10 kg un → 40 dona.</div>' +
-    '<div class="muted sm" style="display:flex;gap:6px;padding:0 2px 4px"><span style="flex:2">Xomashyo</span><span style="flex:1">Miqdor</span><span style="width:80px">Birlik</span><span style="width:84px">Poterya %</span><span style="width:84px;text-align:right">Summa</span><span style="width:34px"></span></div>' +
-    '<div id="pfRows" style="display:flex;flex-direction:column;gap:8px"></div>' +
-    '<button class="btn ghost sm" id="pfAdd" style="margin-top:8px">' + icon('plus', 's') + 'Xomashyo qo\'shish</button>' +
-    '<div class="p-title" style="margin:16px 0 4px">Qo\'shimcha xarajatlar (bir partiya) <span class="muted sm" style="font-weight:400">— ixtiyoriy</span></div>' +
-    '<div class="muted sm" style="margin-bottom:8px">Elektr, transport, gaz va boshqa xarajatlar. Tannarxga qo\'shiladi va mahsulot tayyorlanganda «Chiqimlar»da shu turlar bo\'yicha ko\'rinadi. Bu xarajatni «Chiqimlar»da alohida ham yozsangiz — ikki marta hisoblanmasin.</div>' +
-    '<div id="pfEx" style="display:flex;flex-direction:column;gap:8px"></div>' +
-    '<button class="btn ghost sm" id="pfExAdd" style="margin-top:8px">' + icon('plus', 's') + 'Xarajat qo\'shish</button>' +
-    '<div id="pfWarn" class="muted sm" style="color:var(--warning-strong);margin-top:8px" hidden>⚠ Ba\'zi xomashyo narxi kiritilmagan — tannarx to\'liq emas. Narxni «Xomashyo» bo\'limida kiriting.</div>' +
-    '<div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">' +
-    '<label class="auth-lbl" style="flex:1;min-width:200px">Shu partiyadan qancha mahsulot chiqadi<span style="display:flex;gap:6px"><input class="inp" id="pfOut" inputmode="decimal" value="' + esc(p ? p.output_qty : 1) + '" placeholder="Masalan: 40" style="flex:1;min-width:0">' +
-    '<select class="inp" id="pfUnit" style="width:96px">' + PROD_UNITS.map(u => opt(u, u, st.unit)).join('') + '</select></span></label>' +
-    '<label class="auth-lbl" style="flex:1;min-width:200px"><span id="pfLblPrice">Sotuv narxi (1 dona)</span><span style="display:flex;gap:6px"><input class="inp" id="pfPrice" inputmode="decimal" value="' + esc(p ? p.price : '') + '" placeholder="Masalan: 30000" style="flex:1;min-width:0">' +
-    '<select class="inp" id="pfCur" style="width:84px"><option value="UZS"' + (st.currency === 'UZS' ? ' selected' : '') + '>so\'m</option><option value="USD"' + (st.currency === 'USD' ? ' selected' : '') + '>USD</option></select></span></label></div>' +
-    '<div class="muted sm" style="margin-top:6px">Poterya % — xomashyoning shuncha qismi yo\'qoladi (to\'kiladi, kuyadi), shuning uchun shuncha ko\'proq sarflanadi. Hisob: miqdor × (1 + poterya%).</div>' +
-    '<div class="stat-cards" style="margin-top:12px"><div class="scard"><div class="sc-l">Partiya xomashyosi</div><div class="sc-v num" id="pfBatch">0</div><div class="sc-s" id="pfOutTxt"></div></div>' +
-    '<div class="scard"><div class="sc-l" id="pfLblCost">Tannarx (1 dona)</div><div class="sc-v num" id="pfCost">0</div><div class="sc-s" id="pfCostSub"></div></div>' +
-    '<div class="scard"><div class="sc-l" id="pfLblProfit">Foyda (1 dona)</div><div class="sc-v num" id="pfProfit">0</div></div></div>' +
+  openModal('<h3 style="margin-bottom:10px">' + icon('sparkle') + (st.id ? 'Mahsulotni tahrirlash' : 'Mahsulot yaratish') + '</h3>' +
+    '<div style="display:flex;gap:10px;align-items:flex-end"><label class="auth-lbl" style="flex:1;margin:0">Nomi<input class="inp" id="pfName" value="' + esc(p ? p.name : '') + '" placeholder="Masalan: Pechenye"></label>' +
+    '<button class="btn ghost" type="button" id="pfImgBtn" title="Rasm qo\'shish (ixtiyoriy)" style="width:44px;height:44px;margin:0;cursor:pointer;flex:none;padding:0">' + (p && p.has_image ? '<img alt="" src="/api/products/' + p.id + '/image">' : icon('upload', 's')) + '</button>' +
+    '<input type="file" id="pfImgFile" accept="image/png,image/jpeg,image/webp" hidden></div>' +
+    '<div class="p-title" style="margin:12px 0 6px;font-size:13px">Xomashyo <span class="muted sm" style="font-weight:400">(1 partiya)</span></div>' +
+    '<div id="pfRows" style="display:flex;flex-direction:column;gap:6px"></div>' +
+    '<button class="btn ghost sm" id="pfAdd" style="margin-top:6px">' + icon('plus', 's') + 'Xomashyo</button>' +
+    '<div class="p-title" style="margin:12px 0 6px;font-size:13px">Xarajatlar <span class="muted sm" style="font-weight:400">(elektr, ishchi kuchi, transport... — 1 partiya)</span></div>' +
+    '<div id="pfEx" style="display:flex;flex-direction:column;gap:6px"></div>' +
+    '<button class="btn ghost sm" id="pfExAdd" style="margin-top:6px">' + icon('plus', 's') + 'Xarajat</button>' +
+    '<div id="pfWarn" class="muted sm" style="color:var(--warning-strong);margin-top:6px" hidden>⚠ Ba\'zi xomashyo narxi yo\'q — tannarx to\'liq emas</div>' +
+    '<div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">' +
+    '<label class="auth-lbl" style="flex:1;min-width:180px;margin:0">Partiyadan chiqadi<span style="display:flex;gap:6px"><input class="inp" id="pfOut" inputmode="decimal" value="' + esc(p ? p.output_qty : 1) + '" placeholder="40" style="flex:1;min-width:0">' +
+    '<select class="inp" id="pfUnit" style="width:90px">' + PROD_UNITS.map(u => opt(u, u, st.unit)).join('') + '</select></span></label>' +
+    '<label class="auth-lbl" style="flex:1;min-width:180px;margin:0"><span id="pfLblPrice">Sotuv narxi (1 dona)</span><span style="display:flex;gap:6px"><input class="inp" id="pfPrice" inputmode="decimal" value="' + esc(p ? p.price : '') + '" placeholder="30000" style="flex:1;min-width:0">' +
+    '<select class="inp" id="pfCur" style="width:78px"><option value="UZS"' + (st.currency === 'UZS' ? ' selected' : '') + '>so\'m</option><option value="USD"' + (st.currency === 'USD' ? ' selected' : '') + '>USD</option></select></span></label></div>' +
+    '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px">' +
+    '<div class="scard" style="padding:10px 12px"><div class="sc-l">Partiya xomashyosi</div><div class="sc-v num" id="pfBatch" style="font-size:18px">0</div><div class="sc-s" id="pfOutTxt"></div></div>' +
+    '<div class="scard" style="padding:10px 12px"><div class="sc-l" id="pfLblCost">Tannarx (1 dona)</div><div class="sc-v num" id="pfCost" style="font-size:18px">0</div><div class="sc-s" id="pfCostSub"></div></div>' +
+    '<div class="scard" style="padding:10px 12px"><div class="sc-l" id="pfLblProfit">Foyda (1 dona)</div><div class="sc-v num" id="pfProfit" style="font-size:18px">0</div></div></div>' +
     '<div class="modal-btns"><button class="btn ghost" id="pfNo">Bekor qilish</button><button class="btn" id="pfYes">Saqlash</button></div>', true);
   drawRows(); drawEx();
 
@@ -721,7 +721,7 @@ async function fProductForm(p) {
   $('pfImgBtn').onclick = () => $('pfImgFile').click();
   $('pfImgFile').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
-    try { st.image = await imageToDataUrl(f, { max: 600, jpeg: true }); $('pfImgPrev').innerHTML = '<img alt="" src="' + st.image + '">'; } catch (err) { toast(err.message); }
+    try { st.image = await imageToDataUrl(f, { max: 600, jpeg: true }); $('pfImgBtn').innerHTML = '<img alt="" src="' + st.image + '">'; } catch (err) { toast(err.message); }
   };
   $('pfRows').onchange = e => {
     const t = e.target;

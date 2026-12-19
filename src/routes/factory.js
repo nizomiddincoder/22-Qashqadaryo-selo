@@ -68,6 +68,7 @@ router.post('/materials', adminOrWh, async (req, res, next) => {
   try {
     const name = cleanText(req.body.name, 80);
     if (name.length < 2) throw new Error('Xomashyo nomini kiriting');
+    if (/(elek|электр|ishchi|ish kuchi|ish haqi|oylik|transport|ijara|soliq|reklama)/i.test(name)) throw new Error('Bu xomashyo emas. Elektr, ishchi kuchi, transport kabilar mahsulot yaratishda «Qo\'shimcha xarajatlar»dan qo\'shiladi');
     const unit = cleanText(req.body.unit || 'kg', 12) || 'kg';
     const ex = (await q('SELECT id FROM materials WHERE is_deleted = false AND lower(btrim(name)) = lower($1)', [name])).rows[0];
     if (ex) throw new Error('Bunday xomashyo allaqachon bor');
