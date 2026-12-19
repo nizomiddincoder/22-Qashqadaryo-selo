@@ -1233,3 +1233,5 @@ th.att-c.now { color: var(--primary); }
 .pf-modal .inp { font-size: 14px; min-height: 40px; color: var(--text-primary); }
 .pf-modal .inp::placeholder { opacity: 1; color: color-mix(in srgb, currentColor 65%, transparent); }
 .pf-modal .auth-lbl, .pf-modal .p-title { font-weight: 600; }
+
+@media (min-width: 861px) { .pf-cols { height: 300px; } .pf-col { height: 100%; overflow-y: auto; padding-right: 4px; } }
