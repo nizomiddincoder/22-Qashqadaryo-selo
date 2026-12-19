@@ -33,7 +33,7 @@ async function seedDemo(opts = {}) {
     return false;
   }
   if (reset) {
-    await q(`TRUNCATE attendance, product_materials, material_receipt_items, material_receipts, dealer_payments, materials, dealers, staff_users,
+    await q(`TRUNCATE lead_log, leads, attendance, product_materials, material_receipt_items, material_receipts, dealer_payments, materials, dealers, staff_users,
              employee_tx, invites, sale_items, sales, customer_payments, customers, products, sellers RESTART IDENTITY CASCADE`);
   }
 
@@ -226,6 +226,11 @@ async function seedDemo(opts = {}) {
     await q(`INSERT INTO customer_payments (customer_id, amount_uzs, kind, note, by_name, debt_after_uzs, created_at) VALUES ($1, $2, 'payment', 'Qarz to''lovi', 'admin', $3, $4)`,
       [cid, -paid, left, dayAt(3, 15)]);
   }
+
+  /* ----- Leadlar (sotuv voronkasi, manbalar tahlili uchun) ----- */
+  await require('./seed-leads').seedLeads(q, { rnd, ri, pick, dayAt, ymd, emps });
+  // Uzoq vaqtdan beri xarid qilmagan xaridorlar (boshqaruvdagi blok uchun)
+  await require('./seed-leads').seedIdleCustomers(q, { rnd, ri, pick, dayAt });
 
   // Natijani chiqaramiz
   const f = (await q(`SELECT

@@ -107,7 +107,7 @@ function fmtShort(n) {
   return String(Math.round(n));
 }
 function initials(name) {
-  const p = String(name || '?').trim().split(/\s+/);
+  const p = String(name || '?').replace(/["'«»“”‘’`]/g, '').trim().split(/\s+/);
   return ((p[0] || '?')[0] + (p[1] ? p[1][0] : '')).toUpperCase();
 }
 const AV_COLORS = ['#2563EB', '#0EA5E9', '#6366F1', '#8B5CF6', '#14B8A6', '#EC4899', '#F97316'];
@@ -1233,12 +1233,12 @@ async function renderAdmin(tab) {
     '</div>' +
     '<nav class="side-nav" id="tabs" aria-label="Bo\'limlar">' +
     '<div class="side-sec-t">Bo\'limlar</div>' +
-    ADMIN_TABS.map(t => '<button class="' + (t[0] === ADMIN_TAB ? 'on' : '') + '" data-tab="' + t[0] + '" title="' + t[1] + '"' + (t[0] === ADMIN_TAB ? ' aria-current="page"' : '') + '><span class="nav-icon-box" style="--c:' + t[3] + '">' + icon(t[2]) + '</span><span class="nav-txt">' + t[1] + '</span></button>').join('') +
+    navTabs().map(t => '<button class="' + (t[0] === ADMIN_TAB ? 'on' : '') + '" data-tab="' + t[0] + '" title="' + t[1] + '"' + (t[0] === ADMIN_TAB ? ' aria-current="page"' : '') + '><span class="nav-icon-box" style="--c:' + t[3] + '">' + icon(t[2]) + '</span><span class="nav-txt">' + t[1] + '</span></button>').join('') +
     '</nav>' +
     '<div class="side-foot">' +
-    '<div class="side-user">' + meAvatarHtml(ME.name || 'Admin', 34) + '<span class="me-name"><b>' + esc(ME.name || 'Admin') + '</b><span class="me-role">Administrator</span></span></div>' +
-    '<div class="side-acts">' + scriptBtnHtml() + themeBtnHtml() +
-    '<button class="icon-btn" id="btnLogout" title="Chiqish" aria-label="Chiqish">' + icon('logout') + '</button>' +
+    '<div class="side-user">' + meAvatarHtml(ME.name || 'Admin', 34) + '<span class="me-name"><b>' + esc(ME.name || 'Admin') + '</b><span class="me-role">Administrator</span></span>' +
+    '<button class="icon-btn" id="btnLogout" title="Chiqish" aria-label="Chiqish">' + icon('logout') + '</button></div>' +
+    '<div class="side-acts"><button class="icon-btn' + (ADMIN_TAB === 'settings' ? ' on' : '') + '" id="btnSettings" title="Sozlamalar" aria-label="Sozlamalar">' + icon('settings') + '</button>' + scriptBtnHtml() + themeBtnHtml() +
     '</div></div>' +
     '</aside>' +
     '<main class="adm-main" id="adminContent"></main>' +
@@ -1252,14 +1252,23 @@ async function renderAdmin(tab) {
     const b = e.target.closest('[data-tab]');
     if (!b) return;
     ADMIN_TAB = b.dataset.tab;
+    const sb2 = $('btnSettings'); if (sb2) sb2.classList.remove('on');
     $('tabs').querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b));
     renderTab(ADMIN_TAB);
   };
   $('btnLogout').onclick = confirmLogout;
+  $('btnSettings').onclick = () => goTab('settings');
   renderTab(ADMIN_TAB);
+}
+// Yon menyu tartibi: Boshqaruv, Leadlar, Sotuv, Savdolar, Xomashyo, Mahsulotlar, qolganlari o'z tartibida. Sozlamalar — pastda (kun/tun tugmasi oldida)
+function navTabs() {
+  const first = ['dash', 'leads', 'pos', 'sales', 'materials', 'products'];
+  const rest = ADMIN_TABS.filter(t => !first.includes(t[0]) && t[0] !== 'settings');
+  return first.map(k => ADMIN_TABS.find(t => t[0] === k)).filter(Boolean).concat(rest);
 }
 function goTab(t) {
   ADMIN_TAB = t;
+  const sb = $('btnSettings'); if (sb) sb.classList.toggle('on', t === 'settings');
   const nav = $('tabs');
   if (nav) nav.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
   renderTab(t);
