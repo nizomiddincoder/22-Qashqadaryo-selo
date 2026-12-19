@@ -1254,3 +1254,12 @@ th.att-c.now { color: var(--primary); }
 .o-item .qstep .qv-inp { width: 64px; height: 30px; font-size: 15px; padding: 0; }
 .o-item .o-ctl { flex-direction: row; }
 .o-item .o-price.changed .price-inp { background: transparent; border: 0; color: var(--warning-strong); }
+
+/* ===== Savat: har bir mahsulot alohida karta; son maydoni kengroq ===== */
+#oItems { display: flex; flex-direction: column; gap: 8px; }
+.o-item { padding: 10px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--bg-secondary); border-bottom: 1px solid var(--border-strong); }
+.o-item:last-child { border-bottom: 1px solid var(--border-strong); }
+.o-item .o-ctl { gap: 8px; }
+.o-item .o-price { flex: 1 1 0; }
+.o-item .qstep { flex: 1 1 0; min-width: 0; justify-content: space-between; background: var(--bg-surface); }
+.o-item .qstep .qv-inp { flex: 1; min-width: 0; width: auto; font-size: 16px; }
