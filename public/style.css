@@ -1235,3 +1235,22 @@ th.att-c.now { color: var(--primary); }
 .pf-modal .auth-lbl, .pf-modal .p-title { font-weight: 600; }
 
 @media (min-width: 861px) { .pf-cols { height: 300px; } .pf-col { height: 100%; overflow-y: auto; padding-right: 4px; } }
+
+/* ===== Savat qatori: 1-qator nom + summa, 2-qator narx (tahrirlanadi) + son ===== */
+.o-item { align-items: flex-start; }
+.o-item .o-main { flex: 1; min-width: 0; gap: 6px; }
+.o-item .o-top { display: flex; align-items: center; gap: 8px; }
+.o-item .o-sum { font-size: 15px; font-weight: 700; min-width: 0; flex: none; }
+.o-item .o-ctl { display: flex; align-items: center; gap: 8px; }
+.o-item .o-price { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg-surface); }
+.o-item .o-price .price-inp { flex: 1; min-width: 0; width: 100%; height: 30px; padding: 0; border: 0; background: transparent; font: 600 14px var(--font-display); text-align: right; box-shadow: none; }
+.o-item .o-price .price-inp:focus { box-shadow: none; }
+.o-item .o-price:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--brand-soft); }
+.o-item .o-price .unit { font-size: 11px; }
+.o-item .o-price.changed { border-color: var(--warning); background: var(--warning-soft); }
+.o-item .o-ctl .reset { font-size: 11px; color: var(--warning-strong); text-decoration: line-through; flex: none; padding: 0; }
+.o-item .qstep { flex: none; }
+.o-item .qstep .qbtn { width: 30px; height: 30px; }
+.o-item .qstep .qv-inp { width: 64px; height: 30px; font-size: 15px; padding: 0; }
+.o-item .o-ctl { flex-direction: row; }
+.o-item .o-price.changed .price-inp { background: transparent; border: 0; color: var(--warning-strong); }

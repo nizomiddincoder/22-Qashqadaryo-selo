@@ -1740,13 +1740,14 @@ function posRenderOrder() {
     const changed = pr !== it.p.price_uzs;
     return '<div class="o-item" data-id="' + it.p.id + '">' +
       productThumb(it.p, 'o-thumb') +
-      '<div class="o-main"><div class="o-name" title="' + esc(it.p.name) + '">' + esc(it.p.name) + '</div>' +
-      '<div class="muted sm num">' + fmt(pr) + ' so\'m</div></div>' +
+      '<div class="o-main"><div class="o-top"><div class="o-name" title="' + esc(it.p.name) + '">' + esc(it.p.name) + '</div>' +
+      '<span class="o-sum num" data-sum="' + it.p.id + '">' + fmt(pr * it.qty) + '</span>' +
+      '<button class="o-del" data-rm="' + it.p.id + '" title="Olib tashlash" aria-label="Olib tashlash">' + icon('trash', 's') + '</button></div>' +
+      '<div class="o-ctl"><label class="o-price' + (changed ? ' changed' : '') + '" title="Narxni o\'zgartirish"><input class="price-inp' + (changed ? ' changed' : '') + '" data-pid="' + it.p.id + '" type="number" min="0" step="1" inputmode="numeric" value="' + pr + '" aria-label="Narx"><span class="unit">so\'m</span></label>' +
+      (changed ? '<button class="reset" data-reset="' + it.p.id + '" title="Asl narxga qaytarish" type="button">' + fmt(it.p.price_uzs) + '</button>' : '') +
       '<div class="qstep"><button class="qbtn" data-act="minus" aria-label="Kamaytirish">' + icon('minus') + '</button>' +
       '<input class="qv-inp" data-pid="' + it.p.id + '" type="number" min="1" step="1" inputmode="numeric" value="' + it.qty + '" aria-label="Soni">' +
-      '<button class="qbtn" data-act="plus" aria-label="Ko\'paytirish">' + icon('plus') + '</button></div>' +
-      '<span class="o-sum num" data-sum="' + it.p.id + '">' + fmt(pr * it.qty) + '</span>' +
-      '<button class="o-del" data-rm="' + it.p.id + '" title="Olib tashlash" aria-label="Olib tashlash">' + icon('trash', 's') + '</button></div>';
+      '<button class="qbtn" data-act="plus" aria-label="Ko\'paytirish">' + icon('plus') + '</button></div></div></div></div>';
   }).join('') : '<div class="o-empty"><span class="ttl-ic">' + icon('cart') + '</span><b>Savat bo\'sh</b><span class="sm">Chapdagi mahsulotni bosing yoki nomini yozib Enter bosing</span></div>';
   box.scrollTop = st;
   posRenderFoot();
