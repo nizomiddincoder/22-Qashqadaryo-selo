@@ -190,17 +190,6 @@ FTABS.expenses = async function (el) {
   const pctTxt = r.pct ? '+' + String(r.pct).replace('.', ',') + '%' : '0%';
   el.innerHTML = pageHead('Chiqimlar', "Ijara, elektr, transport va boshqa umumiy chiqimlar mahsulot tannarxiga xomashyo qiymatiga mutanosib taqsimlanadi",
     '<button class="btn" id="exAdd">' + icon('plus', 's') + "Chiqim qo'shish</button>") +
-    '<div class="panel" style="margin-bottom:14px"><div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('wallet') + '</span><div>' +
-    '<div class="p-title">Tannarxga taqsimlash</div>' +
-    '<div class="p-sub">Hozirgi qo\'shimcha: har bir mahsulot xomashyo tannarxiga <b>' + pctTxt + '</b> qo\'shiladi</div></div></div></div>' +
-    '<div class="muted sm" style="margin:2px 0 10px">Dastur yangi ishga tushganda hisob 0 dan boshlanmasin deb, <b>o\'tgan oy taxmini</b>ni kiriting. ' +
-    'Oy o\'tgan sari haqiqiy chiqim va ishlab chiqarish taxmin o\'rnini egallaydi (hozir taxmin vazni: ' + Math.round(r.weight * 100) + '%).</div>' +
-    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;align-items:end">' +
-    '<label class="auth-lbl">O\'tgan oydagi umumiy chiqim (so\'m)<input class="inp" id="exBO" inputmode="numeric" value="' + (r.base_overhead || '') + '" placeholder="masalan: 10000000"></label>' +
-    '<label class="auth-lbl">O\'tgan oy ishlab chiqarilgan mahsulotning xomashyo qiymati (so\'m)<input class="inp" id="exBV" inputmode="numeric" value="' + (r.base_prod_value || '') + '" placeholder="masalan: 50000000"></label>' +
-    '<button class="btn" id="exBS">Saqlash</button></div>' +
-    '<div class="muted sm" style="margin-top:10px">Misol: chiqim 10 mln, ishlab chiqarilgan xomashyo 50 mln bo\'lsa, har bir mahsulotga xomashyo tannarxining 20% i qo\'shiladi. ' +
-    'Bu oy: chiqim ' + money(r.actual_overhead) + ', ishlab chiqarilgan xomashyo ' + money(r.actual_prod_value) + '.</div></div>' +
     '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><input class="inp" type="month" id="exMonth" value="' + d.month + '" style="max-width:190px">' +
     '<span class="muted sm">Jami: <b>' + money(d.total) + '</b> · tannarxga kiradi: <b>' + money(d.in_cost_total) + '</b></span></div>' +
     (d.by_category.length ? '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">' +
@@ -216,10 +205,6 @@ FTABS.expenses = async function (el) {
       '</tbody></table></div>' : '<div class="empty">' + icon('wallet') + 'Bu oy chiqim yozilmagan. «Chiqim qo\'shish» tugmasini bosing.</div>');
   $('exAdd').onclick = async () => { if (await fExpAdd()) FTABS.expenses(el); };
   $('exMonth').onchange = e => { F_EXP_MONTH = e.target.value; FTABS.expenses(el); };
-  $('exBS').onclick = async () => {
-    try { await api('/expenses/baseline', { method: 'PUT', body: { overhead: fnum($('exBO').value), prod_value: fnum($('exBV').value) } }); toast('Saqlandi', true); FTABS.expenses(el); }
-    catch (e) { toast(e.message); }
-  };
   el.querySelectorAll('[data-xdel]').forEach(b => b.onclick = async () => {
     if (!(await askModal("Chiqim o'chirilsinmi?", { okText: "O'chirish" }))) return;
     try { await api('/expenses/' + b.dataset.xdel, { method: 'DELETE' }); FTABS.expenses(el); } catch (e) { toast(e.message); }
