@@ -413,9 +413,24 @@ async function handleCallback(cb) {
   tg('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => {});
 }
 
+/* Egasi (ADMIN_TG_ID): botga /start yoki istalgan matn yozsa — admin panel tugmasi (login-parolsiz) */
+async function sendAdminPanel(m) {
+  const chatId = m.chat.id;
+  const base = String(process.env.APP_URL || '').replace(/\/+$/, '');
+  try {
+    const st = await getSettings();
+    if (!st.admin_tg_chat_id) await q('UPDATE settings SET admin_tg_chat_id = $1 WHERE id = 1', [String(chatId)]);
+  } catch (e) { /* ixtiyoriy */ }
+  if (!/^https:/.test(base)) return tg('sendMessage', { chat_id: chatId, text: '👑 Siz egasi sifatida taniddingiz.\n\n⚠️ Railway\'da APP_URL (https://...) o\'rnatilmagan — admin panel tugmasi shundan keyin chiqadi.' });
+  tg('setChatMenuButton', { chat_id: chatId, menu_button: { type: 'web_app', text: '👑 Admin panel', web_app: { url: base + '/' } } }).catch(() => {});
+  return tg('sendMessage', { chat_id: chatId, text: 'Assalomu alaykum! 👑 Admin panelga kirish uchun tugmani bosing — login va parol so\'ralmaydi.',
+    reply_markup: { inline_keyboard: [[{ text: '👑 Admin panelni ochish', web_app: { url: base + '/' } }]] } });
+}
+
 async function handleMessage(m) {
   if (m.contact) return handleContact(m);
   const text = (m.text || '').trim();
+  if (require('./auth').isAdminTg(m.from && m.from.id) && m.chat.type === 'private' && (text.startsWith('/start') || !text.startsWith('/'))) return sendAdminPanel(m);
   const rs = regState.get(String(m.chat.id));
   if (rs && !text.startsWith('/')) {
     if (rs.step === 'name') {

@@ -2839,6 +2839,14 @@ async function boot() {
   if (tk) { TOKEN = tk; localStorage.setItem('token', tk); history.replaceState({}, '', location.pathname); }
   const invite = getParam('invite');
   if (invite) return renderInviteAccept(invite);
+  // Telegram bot ichidan ochilgan (egasi ADMIN_TG_ID da bo'lsa) — login-parolsiz kiradi
+  if (!TOKEN && tg && tg.initData) {
+    try {
+      const r = await fetch('/api/auth/telegram', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ initData: tg.initData }) });
+      const d = r.ok ? await r.json() : null;
+      if (d && d.token) { TOKEN = d.token; localStorage.setItem('token', d.token); }
+    } catch (e) { /* oddiy kirish oynasi ochiladi */ }
+  }
   if (!TOKEN) return renderLogin();
   try {
     const d = await api('/auth/me');

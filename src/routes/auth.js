@@ -1,6 +1,6 @@
 const router = require('express').Router();
 const { q, getSettings } = require('../db');
-const { sign, checkPin, hashPin, middleware } = require('../auth');
+const { sign, checkPin, hashPin, middleware, verifyInitData, isAdminTg } = require('../auth');
 
 const anyAuth = middleware();
 const adminOnly = middleware('admin');
@@ -73,6 +73,19 @@ router.post('/register-customer', async (req, res, next) => {
     const me = { role: 'customer', id: c.id, name: c.name };
     res.json({ token: await sign(me), me, pin, created: true });
   } catch (e) { next(e); } finally { client.release(); }
+});
+
+/* Egasi Telegram bot orqali: ADMIN_TG_ID ga yozilgan Telegram ID bo'lsa, login-parolsiz kiradi.
+   Telegram imzosi (HMAC) tekshiriladi — ID ni qo'lda yozib bo'lmaydi. */
+router.post('/telegram', async (req, res, next) => {
+  try {
+    if (tooMany(req.ip)) throw new Error('Juda ko\'p xato urinish. Keyinroq qayta urining');
+    let u;
+    try { u = verifyInitData(req.body && req.body.initData); } catch (e) { recordFail(req.ip); throw e; }
+    if (!isAdminTg(u && u.id)) { recordFail(req.ip); const e = new Error('Bu Telegram hisobi admin sifatida ulanmagan'); e.status = 403; throw e; }
+    const me = { role: 'admin', id: 0, name: process.env.ADMIN_USER || 'admin' };
+    res.json({ token: await sign(me), me });
+  } catch (e) { next(e); }
 });
 
 router.post('/login-admin', async (req, res, next) => {
