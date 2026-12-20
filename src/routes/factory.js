@@ -12,6 +12,7 @@ const { overheadRate } = require('../overhead');
 
 const adminOnly = middleware('admin');
 const adminOrWh = middleware(['admin', 'warehouse']);
+const adminOrFin = middleware(['admin', 'finance']);
 const customerOnly = middleware('customer');
 const dealerOnly = middleware('dealer');
 const sellerOnly = middleware('seller');
@@ -562,7 +563,8 @@ router.post('/staff', adminOnly, async (req, res, next) => {
     if (!/^[a-z0-9._-]{3,30}$/.test(username)) throw new Error('Login 3-30 ta lotin harf, raqam yoki . _ - belgilaridan iborat bo\'lsin');
     if (password.length < 6) throw new Error('Parol kamida 6 belgi bo\'lsin');
     if (username === String(process.env.ADMIN_USER || 'admin').toLowerCase()) throw new Error('Bu login band');
-    const r = (await q(`INSERT INTO staff_users (name, username, pass_hash, role) VALUES ($1, $2, $3, 'warehouse') RETURNING id`, [name, username, hashPin(password)])).rows[0];
+    const role = req.body.role === 'finance' ? 'finance' : 'warehouse';
+    const r = (await q(`INSERT INTO staff_users (name, username, pass_hash, role) VALUES ($1, $2, $3, $4) RETURNING id`, [name, username, hashPin(password), role])).rows[0];
     res.json({ id: r.id });
   } catch (e) {
     if (e.code === '23505') return res.status(400).json({ error: 'Bu login band' });
@@ -783,6 +785,26 @@ router.get('/me/attendance', sellerOnly, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+/* ================= Moliyachi: faqat o'zi kiritgan kirim, chiqim va sotuvlar hisoboti ================= */
+router.get('/finance/mine', middleware('finance'), async (req, res, next) => {
+  try {
+    const period = ['today', 'month', 'all'].includes(req.query.period) ? req.query.period : 'month';
+    const me = req.user.id;
+    const d = col => period === 'today' ? `AND ${col} = ${TODAY}` : period === 'month' ? `AND ${col} >= ${MONTH_START}::date` : '';
+    const dt = col => period === 'today' ? `AND (${col} AT TIME ZONE '${TZ}')::date = ${TODAY}` : period === 'month' ? `AND (${col} AT TIME ZONE '${TZ}') >= ${MONTH_START}` : '';
+    const inc = (await q(`SELECT id, category, amount_uzs, note, to_char(received_on, 'DD.MM.YYYY') AS t FROM incomes WHERE fin_id = $1 ${d('received_on')} ORDER BY received_on DESC, id DESC LIMIT 300`, [me])).rows;
+    const exp = (await q(`SELECT id, category, amount_uzs, note, to_char(spent_on, 'DD.MM.YYYY') AS t FROM expenses WHERE fin_id = $1 ${d('spent_on')} ORDER BY spent_on DESC, id DESC LIMIT 300`, [me])).rows;
+    const sal = (await q(`SELECT v.id, v.customer_name, v.total_uzs, v.payment_method, v.is_cancelled, ${fmtT('v.created_at')} AS t FROM sales v WHERE v.fin_id = $1 ${dt('v.created_at')} ORDER BY v.id DESC LIMIT 300`, [me])).rows;
+    const sum = a => a.reduce((s, r) => s + num(r.amount_uzs), 0);
+    const live = sal.filter(s => !s.is_cancelled);
+    res.json({ period,
+      income_total: sum(inc), expense_total: sum(exp), sales_total: live.reduce((s, r) => s + num(r.total_uzs), 0), sales_count: live.length,
+      incomes: inc.map(r => ({ id: r.id, category: r.category, amount: num(r.amount_uzs), note: r.note || '', t: r.t })),
+      expenses: exp.map(r => ({ id: r.id, category: r.category, amount: num(r.amount_uzs), note: r.note || '', t: r.t })),
+      sales: sal.map(r => ({ id: r.id, customer: r.customer_name, total: num(r.total_uzs), method: r.payment_method, cancelled: r.is_cancelled, t: r.t })) });
+  } catch (e) { next(e); }
+});
+
 /* ================= Moliya xulosasi: umumiy kirim, chiqim, sof foyda ================= */
 router.get('/finance/summary', adminOnly, async (req, res, next) => {
   try {
@@ -801,9 +823,11 @@ router.get('/finance/summary', adminOnly, async (req, res, next) => {
     const oth = (await q(`SELECT coalesce(sum(amount_uzs), 0) AS s FROM expenses WHERE true ${expCond}`)).rows[0];
     const bc = (await q(`SELECT coalesce(sum(c.amount_uzs), 0) AS s FROM batch_costs c JOIN production_batches b ON b.id = c.batch_id WHERE true ${cond('b.created_at')}`)).rows[0];
     const otherAll = num(oth.s) + num(bc.s);   // umumiy chiqimlar + retsept xarajatlari (elektr, transport...)
-    const income = num(sales.s), expense = num(mats.s) + num(sal.s) + otherAll;
+    const incCond = period === 'today' ? `AND received_on = ${TODAY}` : period === 'month' ? `AND received_on >= ${MONTH_START}::date` : '';
+    const inc = (await q(`SELECT coalesce(sum(amount_uzs), 0) AS s FROM incomes WHERE true ${incCond}`)).rows[0];
+    const income = num(sales.s) + num(inc.s), expense = num(mats.s) + num(sal.s) + otherAll;
     res.json({
-      period, income, sales_count: num(sales.c),
+      period, income, income_sales: num(sales.s), income_other: num(inc.s), sales_count: num(sales.c),
       expense, expense_materials: num(mats.s), expense_salary: num(sal.s), expense_other: otherAll,
       profit: income - expense,
       customers_debt: num(debt.s), dealers_debt: num(dealerDebt.s), pending_pricing: num(pend.n)
@@ -846,8 +870,12 @@ router.get('/finance/details', adminOnly, async (req, res, next) => {
         gross: unitCost == null ? null : num(r.rev) - Math.round(unitCost * num(r.qty)) };
     });
     const income = sales.length ? (await q(`SELECT coalesce(sum(total_uzs), 0) AS s FROM sales WHERE is_cancelled = false ${cond('created_at')}`)).rows[0].s : 0;
+    const incCond = period === 'today' ? `AND received_on = ${TODAY}` : period === 'month' ? `AND received_on >= ${MONTH_START}::date` : '';
+    const incomes = (await q(`SELECT id, category, amount_uzs, note, to_char(received_on, 'DD.MM.YYYY') AS t FROM incomes WHERE true ${incCond} ORDER BY received_on DESC, id DESC LIMIT 200`)).rows;
+    const incOther = (await q(`SELECT coalesce(sum(amount_uzs), 0) AS s FROM incomes WHERE true ${incCond}`)).rows[0].s;
     res.json({
-      period, income: num(income),
+      period, income: num(income) + num(incOther), income_sales: num(income), income_other: num(incOther),
+      incomes: incomes.map(r => ({ id: r.id, category: r.category, amount: num(r.amount_uzs), note: r.note || '', t: r.t })),
       sales: sales.map(r => ({ id: r.id, customer: r.customer_name, total: num(r.total_uzs), method: r.payment_method, seller: r.seller, t: r.t })),
       by_method: byMethod.map(r => ({ k: r.k, c: num(r.c), s: num(r.s) })),
       products,

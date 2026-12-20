@@ -121,6 +121,22 @@ async function initDb() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     )`);
   await q(`CREATE INDEX IF NOT EXISTS expenses_date_idx ON expenses (spent_on)`);
+  // Qo'lda yozilgan kirimlar (moliyachi / admin): savdodan tashqari tushumlar
+  await q(`
+    CREATE TABLE IF NOT EXISTS incomes (
+      id SERIAL PRIMARY KEY,
+      category TEXT NOT NULL DEFAULT 'Boshqa',
+      amount_uzs BIGINT NOT NULL,
+      note TEXT,
+      received_on DATE NOT NULL DEFAULT CURRENT_DATE,
+      by_name TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )`);
+  await q(`CREATE INDEX IF NOT EXISTS incomes_date_idx ON incomes (received_on)`);
+  // Moliyachi kiritgan yozuvlar (faqat o'z yozuvlarini ko'radi)
+  await q(`ALTER TABLE incomes ADD COLUMN IF NOT EXISTS fin_id INT`);
+  await q(`ALTER TABLE expenses ADD COLUMN IF NOT EXISTS fin_id INT`);
+  await q(`ALTER TABLE sales ADD COLUMN IF NOT EXISTS fin_id INT`);
   // Leadlar va sotuv voronkasi
   await q(`
     CREATE TABLE IF NOT EXISTS leads (

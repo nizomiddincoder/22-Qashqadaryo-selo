@@ -6,6 +6,7 @@ const { notifySale, notifyCancel, notifyCustomerSale } = require('../bot');
 const { cleanName, cleanPhone, getOrCreateForSale } = require('../customers');
 
 const anyAuth = middleware();
+const finAuth = middleware(['admin', 'seller', 'finance']);
 const adminOnly = middleware('admin');
 const TZ = 'Asia/Tashkent';
 
@@ -68,12 +69,14 @@ async function adminSellerId() {
 }
 
 // Yangi savdo
-router.post('/', anyAuth, async (req, res, next) => {
+router.post('/', finAuth, async (req, res, next) => {
   try {
     const { items, customer_name, customer_phone } = req.body;
     // Sotuvchi o'z nomidan sotadi. Admin (POS panel) tanlangan sotuvchi nomidan yoki "Admin" nomidan sotadi.
     let sellerId = req.user.id;
-    if (req.user.role === 'admin') {
+    let finId = null;
+    if (req.user.role === 'finance') { sellerId = await adminSellerId(); finId = req.user.id; }
+    else if (req.user.role === 'admin') {
       const pick = parseInt(req.body.seller_id, 10);
       if (pick > 0) {
         const s = (await q('SELECT id FROM sellers WHERE id = $1 AND is_system = false', [pick])).rows[0];
@@ -140,9 +143,9 @@ router.post('/', anyAuth, async (req, res, next) => {
         lines.push({ p, qty, priceUzs, baseUzs, lineTotal });
       }
       const sale = (await client.query(
-        `INSERT INTO sales (seller_id, customer_id, customer_name, total_uzs, usd_rate, payment_method, old_debt_uzs, receipt_script, due_date)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-        [sellerId, c.id, custName, total, rate, pay, oldDebt, rscript, dueDate])).rows[0];
+        `INSERT INTO sales (seller_id, customer_id, customer_name, total_uzs, usd_rate, payment_method, old_debt_uzs, receipt_script, due_date, fin_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+        [sellerId, c.id, custName, total, rate, pay, oldDebt, rscript, dueDate, finId])).rows[0];
       for (const l of lines) {
         await client.query(
           `INSERT INTO sale_items (sale_id, product_id, product_name, qty, price_orig, currency, price_uzs, line_total_uzs, base_price_uzs)
@@ -187,7 +190,7 @@ router.post('/', anyAuth, async (req, res, next) => {
 });
 
 // Savdolar ro'yxati
-router.get('/', anyAuth, async (req, res, next) => {
+router.get('/', finAuth, async (req, res, next) => {
   try {
     const params = [];
     let where = 'TRUE';
@@ -197,6 +200,9 @@ router.get('/', anyAuth, async (req, res, next) => {
     if (req.user.role === 'seller') {
       params.push(req.user.id);
       sellerFilter = ` AND v.seller_id = $${params.length}`;
+    } else if (req.user.role === 'finance') {
+      params.push(req.user.id);
+      sellerFilter = ` AND v.fin_id = $${params.length}`;
     } else if (req.query.seller_id) {
       params.push(req.query.seller_id);
       sellerFilter = ` AND v.seller_id = $${params.length}`;
@@ -253,17 +259,24 @@ router.get('/my-stats', middleware('seller'), async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-router.get('/:id/receipt', anyAuth, async (req, res, next) => {
-  try { res.json(await buildReceipt(req.params.id)); } catch (e) { next(e); }
+router.get('/:id/receipt', finAuth, async (req, res, next) => {
+  try {
+    if (req.user.role === 'finance') {
+      const o = (await q('SELECT 1 FROM sales WHERE id = $1 AND fin_id = $2', [req.params.id, req.user.id])).rows[0];
+      if (!o) throw new Error('Ruxsat yo\'q');
+    }
+    res.json(await buildReceipt(req.params.id));
+  } catch (e) { next(e); }
 });
 
 // Savdo tafsiloti: ro'yxat ko'rinishida (chek emas) + qaytarishlar tarixi
-router.get('/:id/detail', anyAuth, async (req, res, next) => {
+router.get('/:id/detail', finAuth, async (req, res, next) => {
   try {
     const s = (await q(`SELECT s.*, sel.name AS seller_name, c.phone AS customer_phone
       FROM sales s JOIN sellers sel ON sel.id = s.seller_id LEFT JOIN customers c ON c.id = s.customer_id WHERE s.id = $1`, [req.params.id])).rows[0];
     if (!s) throw new Error('Savdo topilmadi');
     if (req.user.role === 'seller' && s.seller_id !== req.user.id) throw new Error('Ruxsat yo\'q');
+    if (req.user.role === 'finance' && s.fin_id !== req.user.id) throw new Error('Ruxsat yo\'q');
     const fmtT = d => d ? new Date(d).toLocaleString('sv-SE', { timeZone: TZ }).replace('T', ' ').slice(0, 16) : null;
     const items = (await q('SELECT id, product_name, qty, orig_qty, price_uzs, line_total_uzs FROM sale_items WHERE sale_id = $1 ORDER BY id', [s.id])).rows;
     const rets = (await q('SELECT product_name, qty, amount_uzs, by_name, reason, created_at FROM sale_returns WHERE sale_id = $1 ORDER BY id', [s.id])).rows;

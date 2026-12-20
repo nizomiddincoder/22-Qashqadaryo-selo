@@ -4,12 +4,13 @@ const { q, pool, getSettings } = require('../db');
 const { middleware } = require('../auth');
 
 const anyAuth = middleware();
+const finAuth = middleware(['admin', 'seller', 'finance']);
 const adminOnly = middleware('admin');
 const TZ = 'Asia/Tashkent';
 
 const NORM_SQL = `lower(btrim(regexp_replace(name, '\\s+', ' ', 'g')))`;
 
-router.get('/', anyAuth, async (req, res, next) => {
+router.get('/', finAuth, async (req, res, next) => {
   try {
     const st = await getSettings();
     const rate = Number(st.usd_rate);

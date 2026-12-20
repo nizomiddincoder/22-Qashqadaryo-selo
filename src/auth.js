@@ -15,7 +15,7 @@ async function sign(payload) {
 // Bloklangan/o'chirilgan xodimning eski tokeni ishlamasligi uchun (20 soniya keshlanadi)
 const activeCache = new Map();
 async function stillActive(d) {
-  const table = d.role === 'seller' ? 'sellers' : d.role === 'warehouse' ? 'staff_users' : null;
+  const table = d.role === 'seller' ? 'sellers' : (d.role === 'warehouse' || d.role === 'finance') ? 'staff_users' : null;
   if (!table || !d.id) return true;
   const k = d.role + ':' + d.id, c = activeCache.get(k);
   if (c && Date.now() - c.t < 20000) return c.v;

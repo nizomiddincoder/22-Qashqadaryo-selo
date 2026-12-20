@@ -16,7 +16,7 @@ const MONTHS_UZ = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', '
 let F_HUB = 'emp';
 async function fStaffHub(el) {
   el.innerHTML = '<div class="seg" id="hubSeg" style="margin-bottom:14px">' +
-    [['emp', 'Xodimlar'], ['att', 'Davomat va oylik'], ['wh', 'Omborchilar']].map(s => '<button data-h="' + s[0] + '" class="' + (F_HUB === s[0] ? 'on' : '') + '">' + s[1] + '</button>').join('') +
+    [['emp', 'Xodimlar'], ['att', 'Davomat va oylik'], ['wh', 'Omborchi / moliyachi']].map(s => '<button data-h="' + s[0] + '" class="' + (F_HUB === s[0] ? 'on' : '') + '">' + s[1] + '</button>').join('') +
     '</div><div id="hubBody"></div>';
   hubSeg.onclick = e => { const b = e.target.closest('[data-h]'); if (b) { F_HUB = b.dataset.h; renderTab('sellers'); } };
   const body = hubBody;
@@ -80,8 +80,8 @@ async function fDashExtra(el) {
     holder.innerHTML =
       '<div class="panel" style="margin-bottom:14px">' +
       '<div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('wallet') + '</span><div><div class="p-title">Moliyaviy natija</div>' +
-      '<div class="p-sub">Kirim — sotuvlar; chiqim — xomashyo + xodim oyligi + boshqa chiqimlar</div></div></div>' +
-      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn sm" id="finAddExp">' + icon('plus', 's') + "Chiqim qo'shish</button>" +
+      '<div class="p-sub">Kirim — sotuvlar + qo\'lda yozilgan kirimlar; chiqim — xomashyo + xodim oyligi + boshqa chiqimlar</div></div></div>' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn sm" id="finAddInc">' + icon('plus', 's') + "Kirim qo'shish</button>" + '<button class="btn sm" id="finAddExp">' + icon('plus', 's') + "Chiqim qo'shish</button>" +
       '<div class="seg" id="finSeg">' + Object.keys(lbl).map(k => '<button data-p="' + k + '" class="' + (k === F_PERIOD ? 'on' : '') + '">' + lbl[k] + '</button>').join('') + '</div></div></div>' +
       '<div class="stat-cards" style="margin-top:6px">' +
       '<div class="scard fin-card" data-kind="income" tabindex="0" role="button" aria-label="Kirim tafsilotlari"><div class="sc-l">Umumiy kirim <span class="fin-more">Batafsil ›</span></div><div class="sc-v num" style="color:var(--success-strong)">' + fmt(d.income) + '</div><div class="sc-s">so\'m · ' + d.sales_count + ' ta savdo</div></div>' +
@@ -93,7 +93,8 @@ async function fDashExtra(el) {
       '<span>Dilerlarga qarz: <b>' + money(d.dealers_debt) + '</b></span>' +
       (d.pending_pricing ? '<a href="#" id="finPend" style="color:var(--warning-strong);font-weight:700">⚠ ' + d.pending_pricing + ' ta kirimga narx kiriting →</a>' : '') +
       '</div></div>';
-    $('finAddExp').onclick = async () => { if (await fExpAdd()) draw(); };
+    $('finAddExp').onclick = async () => { if (await fExpAdd()) { draw(); if (window.F_AFTER_FIN) window.F_AFTER_FIN(); } };
+    $('finAddInc').onclick = async () => { if (await fIncAdd()) { draw(); if (window.F_AFTER_FIN) window.F_AFTER_FIN(); } };
     $('finSeg').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { F_PERIOD = b.dataset.p; draw(); } };
     holder.querySelectorAll('.fin-card').forEach(c => {
       c.onclick = () => fFinDetail(c.dataset.kind, d);
@@ -123,8 +124,10 @@ async function fFinDetail(kind, sum) {
     title = 'Umumiy kirim';
     body = '<div class="stat-cards"><div class="scard"><div class="sc-l">Jami kirim</div><div class="sc-v num" style="color:' + ok + '">' + fmt(d.income) + '</div><div class="sc-s">so\'m · ' + sum.sales_count + ' ta savdo</div></div>' +
       d.by_method.map(m => '<div class="scard"><div class="sc-l">' + (PAY_UZ[m.k] || m.k) + '</div><div class="sc-v num">' + fmt(m.s) + '</div><div class="sc-s">' + m.c + ' ta savdo</div></div>').join('') + '</div>' +
-      block('Savdolar' + (d.sales.length >= 200 ? ' (oxirgi 200 ta)' : ''), d.sales.length + ' ta chek', d.income, ok,
-        d.sales.map(s => row('<b>#' + String(s.id).padStart(6, '0') + '</b> · ' + esc(s.customer), '<b class="num">' + fmt(s.total) + '</b>', s.t + ' · ' + esc(s.seller) + ' · ' + (PAY_UZ[s.method] || s.method))).join('') || '<div class="empty">Savdo yo\'q</div>');
+      block('Savdolar' + (d.sales.length >= 200 ? ' (oxirgi 200 ta)' : ''), d.sales.length + ' ta chek', d.income_sales, ok,
+        d.sales.map(s => row('<b>#' + String(s.id).padStart(6, '0') + '</b> · ' + esc(s.customer), '<b class="num">' + fmt(s.total) + '</b>', s.t + ' · ' + esc(s.seller) + ' · ' + (PAY_UZ[s.method] || s.method))).join('') || '<div class="empty">Savdo yo\'q</div>') +
+      block('Boshqa kirimlar', d.incomes.length + ' ta yozuv', d.income_other, ok,
+        d.incomes.map(s => row('<b>' + esc(s.category) + '</b>', '<b class="num">' + fmt(s.amount) + '</b>', s.t + (s.note ? ' · ' + esc(s.note) : ''))).join('') || '<div class="empty">Kirim yozilmagan</div>');
   } else if (kind === 'expense') {
     title = 'Umumiy chiqim';
     body = '<div class="stat-cards"><div class="scard"><div class="sc-l">Jami chiqim</div><div class="sc-v num" style="color:' + bad + '">' + fmt(sum.expense) + '</div><div class="sc-s">so\'m</div></div>' +
@@ -143,7 +146,7 @@ async function fFinDetail(kind, sum) {
     const pc = sum.profit >= 0 ? ok : bad;
     const gross = d.products.reduce((a, p) => a + (p.gross || 0), 0);
     body = block('Hisob-kitob', 'kirim − chiqim', sum.profit, pc,
-      row('Umumiy kirim (savdolar)', '<b class="num" style="color:' + ok + '">+ ' + fmt(sum.income) + '</b>', sum.sales_count + ' ta savdo') +
+      row('Umumiy kirim (savdo + boshqa kirim)', '<b class="num" style="color:' + ok + '">+ ' + fmt(sum.income) + '</b>', sum.sales_count + ' ta savdo') +
       row('Xomashyo kirimlari', '<b class="num" style="color:' + bad + '">− ' + fmt(sum.expense_materials) + '</b>', d.receipts.length + ' ta kirim') +
       row('Xodimlarga hisoblangan oylik', '<b class="num" style="color:' + bad + '">− ' + fmt(sum.expense_salary) + '</b>', d.salaries.length + ' ta yozuv') +
       row('Boshqa chiqimlar (ijara, elektr...)', '<b class="num" style="color:' + bad + '">− ' + fmt(sum.expense_other) + '</b>', d.others.length + ' ta yozuv') +
@@ -183,6 +186,55 @@ async function fExpAdd() {
     await api('/expenses', { method: 'POST', body: { category: v[0], amount: fnum(v[1]), date: v[2], note: v[3], in_cost: v[4] === '1' } });
     toast("Chiqim qo'shildi", true); return true;
   } catch (e) { toast(e.message); return false; }
+}
+
+const INC_CATS = ['Qarz qaytishi', 'Investitsiya', 'Xizmat', "Ulgurji to'lov", 'Boshqa'];
+async function fIncAdd() {
+  const v = await fPrompt("Kirim qo'shish", [
+    { label: 'Turi', type: 'select', options: INC_CATS.map(c => [c, c]), value: 'Qarz qaytishi' },
+    { label: "Summa (so'm)", num: true, placeholder: 'masalan: 2000000' },
+    { label: 'Sana', type: 'date', value: todayStr() },
+    { label: 'Izoh (ixtiyoriy)', placeholder: 'masalan: Karimdan qarz qaytdi' }
+  ], 'Saqlash');
+  if (!v) return false;
+  try { await api('/incomes', { method: 'POST', body: { category: v[0], amount: fnum(v[1]), date: v[2], note: v[3] } }); toast("Kirim qo'shildi", true); return true; }
+  catch (e) { toast(e.message); return false; }
+}
+
+/* ==========================================================
+   MOLIYACHI: faqat o'zi kiritgan kirim, chiqim va sotuvlar hisoboti
+   ========================================================== */
+let F_MINE = 'month';
+async function fFinPage(el) {
+  let d;
+  try { d = await api('/finance/mine?period=' + F_MINE); } catch (e) { el.innerHTML = '<div class="panel empty">' + esc(e.message) + '</div>'; return; }
+  const lbl = { today: 'Bugun', month: 'Shu oy', all: 'Hammasi' };
+  const li = (x, kind) => '<div class="li-row"><div><b>' + esc(x.category) + '</b><div class="sub muted">' + x.t + (x.note ? ' · ' + esc(x.note) : '') + '</div></div>' +
+    '<div style="display:flex;align-items:center;gap:8px"><b class="num" style="color:' + (kind === 'inc' ? 'var(--success-strong)' : 'var(--danger-strong)') + '">' + (kind === 'inc' ? '+ ' : '− ') + fmt(x.amount) + '</b>' +
+    '<button class="icon-btn sm flat danger" data-' + kind + '="' + x.id + '" aria-label="O\'chirish">' + icon('trash', 's') + '</button></div></div>';
+  const sl = s => '<div class="li-row"><div><b>#' + String(s.id).padStart(6, '0') + '</b> · ' + esc(s.customer) + '<div class="sub muted">' + s.t + ' · ' + (PAY_UZ[s.method] || s.method) + (s.cancelled ? ' · bekor qilingan' : '') + '</div></div>' +
+    '<b class="num"' + (s.cancelled ? ' style="text-decoration:line-through;opacity:.6"' : '') + '>' + fmt(s.total) + '</b></div>';
+  const panel = (title, total, color, inner) => '<div class="panel"><div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('wallet') + '</span><div class="p-title">' + title + '</div></div><b class="num" style="color:' + color + '">' + fmt(total) + '</b></div>' + inner + '</div>';
+  el.innerHTML = pageHead('Mening hisobotim', 'Faqat siz kiritgan kirim, chiqim va sotuvlar',
+    '<button class="btn sm" id="mAddInc">' + icon('plus', 's') + "Kirim qo'shish</button><button class=\"btn sm\" id=\"mAddExp\">" + icon('plus', 's') + "Chiqim qo'shish</button>" +
+    '<div class="seg" id="mSeg">' + Object.keys(lbl).map(k => '<button data-p="' + k + '" class="' + (k === F_MINE ? 'on' : '') + '">' + lbl[k] + '</button>').join('') + '</div>') +
+    '<div class="stat-cards" style="margin-bottom:14px">' +
+    '<div class="scard"><div class="sc-l">Kiritgan kirimlar</div><div class="sc-v num" style="color:var(--success-strong)">' + fmt(d.income_total) + '</div><div class="sc-s">' + d.incomes.length + ' ta yozuv</div></div>' +
+    '<div class="scard"><div class="sc-l">Kiritgan chiqimlar</div><div class="sc-v num" style="color:var(--danger-strong)">' + fmt(d.expense_total) + '</div><div class="sc-s">' + d.expenses.length + ' ta yozuv</div></div>' +
+    '<div class="scard"><div class="sc-l">Yozgan sotuvlari</div><div class="sc-v num">' + fmt(d.sales_total) + '</div><div class="sc-s">' + d.sales_count + ' ta savdo</div></div></div>' +
+    '<div class="wh-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;align-items:stretch">' +
+    panel('Kirimlar', d.income_total, 'var(--success-strong)', d.incomes.map(x => li(x, 'inc')).join('') || '<div class="empty">Kirim yozilmagan</div>') +
+    panel('Chiqimlar', d.expense_total, 'var(--danger-strong)', d.expenses.map(x => li(x, 'exp')).join('') || '<div class="empty">Chiqim yozilmagan</div>') +
+    panel('Sotuvlar', d.sales_total, 'var(--text-primary)', d.sales.map(sl).join('') || '<div class="empty">Sotuv yozilmagan</div>') + '</div>';
+  $('mAddInc').onclick = async () => { if (await fIncAdd()) fFinPage(el); };
+  $('mAddExp').onclick = async () => { if (await fExpAdd()) fFinPage(el); };
+  $('mSeg').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { F_MINE = b.dataset.p; fFinPage(el); } };
+  el.onclick = async e => {
+    const di = e.target.closest('[data-inc]'), de = e.target.closest('[data-exp]');
+    if (!di && !de) return;
+    if (!(await askModal(di ? 'Kirim o\'chirilsinmi?' : 'Chiqim o\'chirilsinmi?', { okText: 'O\'chirish', danger: true }))) return;
+    try { await api(di ? '/incomes/' + di.dataset.inc : '/expenses/' + de.dataset.exp, { method: 'DELETE' }); fFinPage(el); } catch (err) { toast(err.message); }
+  };
 }
 
 FTABS.expenses = async function (el) {
@@ -760,19 +812,19 @@ async function fProductForm(p) {
    ========================================================== */
 FTABS.staff = async function (el) {
   const d = await api('/staff');
-  el.innerHTML = pageHead('Omborchilar', 'Omborchi login va parol bilan kiradi: xomashyo kirimini yozadi, lekin narxni ko\'rmaydi',
-    '<button class="btn" id="fNewStaff">' + icon('plus', 's') + 'Omborchi qo\'shish</button>') +
-    '<div class="table-wrap"><table class="table"><thead><tr><th>Ism</th><th>Login</th><th>Holati</th><th></th></tr></thead><tbody>' +
-    (d.staff.map(s => '<tr><td><b>' + esc(s.name) + '</b></td><td>' + esc(s.username) + '</td>' +
+  el.innerHTML = pageHead('Omborchi va moliyachilar', 'Omborchi xomashyo kirimini yozadi (narxni ko\'rmaydi). Moliyachi barcha kirim-chiqimni ko\'radi va o\'zi kirim/chiqim yozadi',
+    '<button class="btn" id="fNewStaff">' + icon('plus', 's') + 'Xodim qo\'shish</button>') +
+    '<div class="table-wrap"><table class="table"><thead><tr><th>Ism</th><th>Roli</th><th>Login</th><th>Holati</th><th></th></tr></thead><tbody>' +
+    (d.staff.map(s => '<tr><td><b>' + esc(s.name) + '</b></td><td>' + (s.role === 'finance' ? '<span class="badge b-info nodot">Moliyachi</span>' : '<span class="badge b-neu nodot">Omborchi</span>') + '</td><td>' + esc(s.username) + '</td>' +
       '<td>' + (s.is_active ? '<span class="badge b-ok">Faol</span>' : '<span class="badge b-neu">O\'chirilgan</span>') + '</td>' +
       '<td><div class="acts"><button class="btn ghost sm" data-pw="' + s.id + '">' + icon('key', 's') + 'Parol</button>' +
       '<button class="btn ghost sm" data-tg="' + s.id + '" data-on="' + (s.is_active ? 1 : 0) + '">' + (s.is_active ? 'O\'chirish' : 'Yoqish') + '</button>' +
       '<button class="icon-btn sm flat danger" data-del="' + s.id + '" aria-label="O\'chirish">' + icon('trash', 's') + '</button></div></td></tr>').join('')
-      || '<tr><td colspan="4"><div class="empty">' + icon('key') + 'Omborchi yo\'q</div></td></tr>') + '</tbody></table></div>';
+      || '<tr><td colspan="5"><div class="empty">' + icon('key') + 'Xodim yo\'q</div></td></tr>') + '</tbody></table></div>';
   $('fNewStaff').onclick = async () => {
-    const v = await fPrompt('Yangi omborchi', [{ label: 'Ism' }, { label: 'Login (lotin harflarda)', placeholder: 'ombor1' }, { label: 'Parol (kamida 6 belgi)', type: 'text' }], 'Yaratish');
+    const v = await fPrompt('Yangi xodim', [{ label: 'Roli', type: 'select', options: [['finance', 'Moliyachi — kirim/chiqim'], ['warehouse', 'Omborchi — xomashyo kirimi']], value: 'finance' }, { label: 'Ism' }, { label: 'Login (lotin harflarda)', placeholder: 'moliya1' }, { label: 'Parol (kamida 6 belgi)', type: 'text' }], 'Yaratish');
     if (!v) return;
-    try { await api('/staff', { method: 'POST', body: { name: v[0], username: v[1], password: v[2] } }); toast('Omborchi yaratildi', true); renderTab('sellers'); }
+    try { await api('/staff', { method: 'POST', body: { role: v[0], name: v[1], username: v[2], password: v[3] } }); toast('Xodim yaratildi', true); renderTab('sellers'); }
     catch (e) { toast(e.message); }
   };
   el.onclick = async e => {
@@ -785,7 +837,7 @@ FTABS.staff = async function (el) {
     const tg = e.target.closest('[data-tg]');
     if (tg) { try { await api('/staff/' + tg.dataset.tg, { method: 'PATCH', body: { is_active: tg.dataset.on !== '1' } }); renderTab('sellers'); } catch (err) { toast(err.message); } }
     const dl = e.target.closest('[data-del]');
-    if (dl && await askModal('Omborchi o\'chirilsinmi?', { okText: 'O\'chirish', danger: true })) {
+    if (dl && await askModal('Xodim o\'chirilsinmi?', { okText: 'O\'chirish', danger: true })) {
       try { await api('/staff/' + dl.dataset.del, { method: 'DELETE' }); renderTab('sellers'); } catch (err) { toast(err.message); }
     }
   };

@@ -1255,8 +1255,8 @@ let NAV_COLLAPSED = localStorage.getItem('nav') === 'off';
 async function renderAdmin(tab) {
   document.onkeydown = null;
   ADMIN_TAB = tab || ADMIN_TAB;
-  if (!SHOP_NAME || !USD_RATE) { try { const st = await api('/settings'); SHOP_NAME = st.shop_name; setRate(st.usd_rate); } catch (e) { SHOP_NAME = SHOP_NAME || 'Savdo'; } }
-  await loadBrand();
+  if (ME.role !== 'finance' && (!SHOP_NAME || !USD_RATE)) { try { const st = await api('/settings'); SHOP_NAME = st.shop_name; setRate(st.usd_rate); } catch (e) { SHOP_NAME = SHOP_NAME || 'Savdo'; } }
+  if (ME.role !== 'finance') await loadBrand();
   app.innerHTML =
     '<div class="adm' + (NAV_COLLAPSED ? ' collapsed' : '') + '" id="admShell">' +
     '<aside class="side">' +
@@ -1269,9 +1269,9 @@ async function renderAdmin(tab) {
     navTabs().map(t => '<button class="' + (t[0] === ADMIN_TAB ? 'on' : '') + '" data-tab="' + t[0] + '" title="' + t[1] + '"' + (t[0] === ADMIN_TAB ? ' aria-current="page"' : '') + '><span class="nav-icon-box" style="--c:' + t[3] + '">' + icon(t[2]) + '</span><span class="nav-txt">' + t[1] + '</span></button>').join('') +
     '</nav>' +
     '<div class="side-foot">' +
-    '<div class="side-user">' + meAvatarHtml(ME.name || 'Admin', 34) + '<span class="me-name"><b>' + esc(ME.name || 'Admin') + '</b><span class="me-role">Administrator</span></span>' +
+    '<div class="side-user">' + meAvatarHtml(ME.name || 'Admin', 34) + '<span class="me-name"><b>' + esc(ME.name || 'Admin') + '</b><span class="me-role">' + (ME.role === 'finance' ? 'Moliyachi' : 'Administrator') + '</span></span>' +
     '<button class="icon-btn" id="btnLogout" title="Chiqish" aria-label="Chiqish">' + icon('logout') + '</button></div>' +
-    '<div class="side-acts"><button class="icon-btn' + (ADMIN_TAB === 'settings' ? ' on' : '') + '" id="btnSettings" title="Sozlamalar" aria-label="Sozlamalar">' + icon('settings') + '</button>' + scriptBtnHtml() + themeBtnHtml() +
+    '<div class="side-acts">' + (ME.role === 'finance' ? '<button id="btnSettings" hidden></button>' : '<button class="icon-btn' + (ADMIN_TAB === 'settings' ? ' on' : '') + '" id="btnSettings" title="Sozlamalar" aria-label="Sozlamalar">' + icon('settings') + '</button>') + scriptBtnHtml() + themeBtnHtml() +
     '</div></div>' +
     '</aside>' +
     '<main class="adm-main" id="adminContent"></main>' +
@@ -1295,6 +1295,7 @@ async function renderAdmin(tab) {
 }
 // Yon menyu tartibi: Boshqaruv, Leadlar, Sotuv, Savdolar, Xomashyo, Mahsulotlar, qolganlari o'z tartibida. Sozlamalar — pastda (kun/tun tugmasi oldida)
 function navTabs() {
+  if (ME && ME.role === 'finance') return [['fin', 'Hisobot', 'wallet', '#22C55E'], ['pos', 'Sotuv', 'cart', '#FBBF24']];
   const first = ['dash', 'leads', 'pos', 'expenses', 'sales', 'warehouse', 'materials', 'products'];
   const rest = ADMIN_TABS.filter(t => !first.includes(t[0]) && t[0] !== 'settings');
   return first.map(k => ADMIN_TABS.find(t => t[0] === k)).filter(Boolean).concat(rest);
@@ -1327,7 +1328,8 @@ async function renderTab(tab) {
   el.onclick = null;
   if (tab !== 'pos' && tab !== 'customers') document.onkeydown = null;
   try {
-    if (tab === 'dash') { await renderDash(el); if (typeof fDashExtra === 'function') await fDashExtra(el); }
+    if (tab === 'fin' && typeof fFinPage === 'function') await fFinPage(el);
+    else if (tab === 'dash') { await renderDash(el); if (typeof fDashExtra === 'function') await fDashExtra(el); }
     else if (typeof FTABS !== 'undefined' && FTABS[tab]) await FTABS[tab](el);
     else if (tab === 'pos') await renderPos(el);
     else if (tab === 'sales') await renderSalesTab(el);
@@ -1533,7 +1535,8 @@ function posPrice(it) { return POS.price[it.p.id] != null ? POS.price[it.p.id] :
 function posTotal() { return posItems().reduce((a, it) => a + posPrice(it) * it.qty, 0); }
 
 async function renderPos(el) {
-  const [pd, sd] = await Promise.all([api('/products'), api('/sellers')]);
+  const isFin = ME.role === 'finance';
+  const [pd, sd] = await Promise.all([api('/products'), isFin ? Promise.resolve({ sellers: [] }) : api('/sellers')]);
   CACHE = pd;
   setRate(pd.usd_rate);
   posSellers = sd.sellers.filter(s => s.is_active);
@@ -1547,7 +1550,7 @@ async function renderPos(el) {
     '<div class="pos-stick">' +
     '<div class="pos-top"><div class="search-box">' + icon('search') +
     '<input class="search" id="posQ" placeholder="Mahsulot nomi bo\'yicha izlash..." autocomplete="off" value="' + esc(POS.q) + '"><kbd>/</kbd></div>' +
-    '<button class="btn ghost" id="posAddP">' + icon('plus', 's') + 'Mahsulot</button></div>' +
+    (isFin ? '' : '<button class="btn ghost" id="posAddP">' + icon('plus', 's') + 'Mahsulot</button>') + '</div>' +
     '<div class="chips" id="posSort">' + sorts.map(s => '<button class="chip' + (POS.sort === s[0] ? ' on' : '') + '" data-s="' + s[0] + '">' + icon(s[2]) + s[1] + '</button>').join('') + '</div>' +
     '</div>' +
     '<div class="pos-h"><h2>Mahsulotni tanlang</h2><span class="muted sm" id="posCount"></span></div>' +
@@ -1556,8 +1559,8 @@ async function renderPos(el) {
     '<aside class="order" aria-label="Joriy savdo">' +
     '<div class="order-head">' +
     '<div class="oh-row"><div class="oh-title">Yangi chek</div><div class="oh-right">' +
-    '<select class="o-sel" id="posSeller" aria-label="Sotuvchi"><option value="">Admin (o\'zim)</option>' +
-    posSellers.map(s => '<option value="' + s.id + '"' + (String(POS.seller) === String(s.id) ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select>' +
+    (isFin ? '<select class="o-sel" id="posSeller" hidden></select>' : '<select class="o-sel" id="posSeller" aria-label="Sotuvchi"><option value="">Admin (o\'zim)</option>' +
+    posSellers.map(s => '<option value="' + s.id + '"' + (String(POS.seller) === String(s.id) ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select>') +
     '<button class="icon-btn sm flat danger" id="posClearTop" title="Savatni tozalash" aria-label="Savatni tozalash" hidden>' + icon('trash', 's') + '</button>' +
     '</div></div>' +
     '<div id="custArea"></div>' +
@@ -1579,7 +1582,7 @@ async function renderPos(el) {
       if (first) { posAdd(+first.dataset.id); e.target.select(); }
     } else if (e.key === 'Escape') { e.target.value = ''; POS.q = ''; posRenderGrid(); }
   };
-  $('posAddP').onclick = () => openAddProduct(null);
+  if ($('posAddP')) $('posAddP').onclick = () => openAddProduct(null);
   $('posSort').onclick = e => {
     const b = e.target.closest('[data-s]');
     if (!b) return;
@@ -2853,6 +2856,7 @@ async function boot() {
     ME = d.me;
     if (ME.role === 'seller') { await renderEmployee(); if (typeof fEmpExtra === 'function') fEmpExtra(); }
     else if (ME.role === 'warehouse') fWarehouse();
+    else if (ME.role === 'finance') { ADMIN_TAB = 'fin'; renderAdmin('fin'); }
     else if (ME.role === 'customer') fCustomer();
     else if (ME.role === 'dealer') fDealer();
     else renderAdmin();

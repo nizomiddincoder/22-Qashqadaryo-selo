@@ -5,6 +5,7 @@ const { middleware, hashPin, checkPin } = require('../auth');
 const { createCustomer, searchSql } = require('../customers');
 
 const anyAuth = middleware();
+const finAuth = middleware(['admin', 'seller', 'finance']);
 const adminOnly = middleware('admin');
 const TZ = 'Asia/Tashkent';
 const TODAY = `(now() AT TIME ZONE '${TZ}')::date`;
@@ -266,7 +267,7 @@ router.get('/customers', adminOnly, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-router.get('/customers/names', anyAuth, async (req, res, next) => {
+router.get('/customers/names', finAuth, async (req, res, next) => {
   try {
     const { rows } = await q('SELECT name, phone, debt_uzs FROM customers ORDER BY created_at DESC LIMIT 300');
     res.json({ names: rows.map(r => ({ name: r.name, phone: r.phone, debt: Number(r.debt_uzs) })) });
@@ -352,7 +353,7 @@ router.get('/customers/export.xlsx', adminOnly, async (req, res, next) => {
 
 /* Sotuvchi uchun xaridorlar ro'yxati — "Eski mijoz" tugmasi shundan tanlaydi.
    Qidiruv serverda bajariladi (ism yoki telefon), shuning uchun mijozlar ko'p bo'lsa ham hammasi topiladi. */
-router.get('/customers/list', anyAuth, async (req, res, next) => {
+router.get('/customers/list', finAuth, async (req, res, next) => {
   try {
     // Ism (lotin/kirill, bir nechta so'z) yoki telefon raqami bo'yicha; boshidan mos kelganlar yuqorida
     const params = [];
@@ -381,7 +382,7 @@ router.get('/customers/list', anyAuth, async (req, res, next) => {
 });
 
 /* Yangi xaridor — ism va telefon bilan. Mavjud xaridorni qayta yaratib bo'lmaydi */
-router.post('/customers', anyAuth, async (req, res, next) => {
+router.post('/customers', finAuth, async (req, res, next) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
