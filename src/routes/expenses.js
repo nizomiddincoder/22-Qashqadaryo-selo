@@ -9,7 +9,7 @@ const TZ = 'Asia/Tashkent';
 const num = v => Number(v) || 0;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
-const CATS = ['Ijara', 'Elektr', 'Gaz', 'Suv', 'Transport', 'Ta\'mirlash', 'Reklama', 'Soliq', 'Boshqa'];
+const CATS = ['Ijara', 'Elektr', 'Ishchi kuchi', 'Gaz', 'Suv', 'Transport', 'Ta\'mirlash', 'Reklama', 'Soliq', 'Boshqa'];
 
 router.get('/expenses', adminOnly, async (req, res, next) => {
   try {

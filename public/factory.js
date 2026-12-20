@@ -262,7 +262,7 @@ FTABS.warehouse = async function (el) {
           || '<tr><td colspan="5"><div class="empty">Retseptli mahsulot yo\'q. «Mahsulot yaratish» bo\'limida retsept tuzing.</div></td></tr>') + '</tbody></table></div></div>';
     }
     // Xomashyo va tayyor mahsulot yonma-yon (ekran tor bo'lsa — ketma-ket)
-    $('whBody').innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:14px;align-items:start">' + h + '</div>';
+    $('whBody').innerHTML = '<div class="wh-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:14px;align-items:stretch">' + h + '</div>';
   };
   draw();
   $('whSeg').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { F_WH_SUB = b.dataset.s; renderTab('warehouse'); } };
@@ -652,12 +652,19 @@ async function fProductForm(p) {
     $('pfBatch').textContent = fmt(b);
     const oh = Math.round(one * ohPct / 100), ex = Math.round(exSum() / out), full = one + ex + oh;
     $('pfCost').textContent = fmt(full);
-    $('pfCostSub').textContent = 'xomashyo ' + fmt(one) + (ex ? ' + xarajat ' + fmt(ex) : '') + (ohPct ? ' + chiqim ' + fmt(oh) + ' (' + String(ohPct).replace('.', ',') + '%)' : '');
+    const ln = (a, b) => '<div class="pf-ln"><span>' + a + '</span><span class="num">' + b + '</span></div>';
+    const un0 = st.unit;
+    // Partiya xomashyosi: qaysi xomashyodan qancha
+    const matLines = st.rows.map(r => { const m = mat(r.material_id); return m && fnum(r.qty) > 0 ? ln(esc(m.name) + ' ' + fq(fnum(r.qty)) + ' ' + esc(r.unit || m.unit) + (fnum(r.loss) ? ' (+' + fnum(r.loss) + '%)' : ''), m.price_uzs == null ? 'narx yo\'q' : fmt(Math.round(lineCost(r)))) : ''; }).join('');
+    $('pfOutTxt').innerHTML = matLines || '<div class="pf-ln"><span>xomashyo tanlanmagan</span></div>';
+    // Tannarx: xomashyo + xarajat + chiqim ulushi (1 dona uchun)
+    const exLines = st.ex.filter(x => fnum(x.amount) > 0).map(x => ln(esc(x.category) + ' ' + fmt(fnum(x.amount)) + ' ÷ ' + fq(out), fmt(Math.round(fnum(x.amount) / out)))).join('');
+    $('pfCostSub').innerHTML = ln('xomashyo ' + fmt(b) + ' ÷ ' + fq(out) + ' ' + esc(un0), fmt(one)) + exLines + (ohPct ? ln('chiqim ulushi ' + String(ohPct).replace('.', ',') + '%', fmt(oh)) : '');
+    $('pfProfitSub').innerHTML = ln('sotuv narxi', fmt(s)) + ln('− tannarx', fmt(full));
     $('pfProfit').textContent = fmt(s - full);
     $('pfProfit').style.color = s - full >= 0 ? 'var(--success-strong)' : 'var(--danger-strong)';
     $('pfWarn').hidden = !missing();
     const un = st.unit;
-    $('pfOutTxt').textContent = fq(out) + ' ' + un;
     $('pfLblPrice').textContent = 'Sotuv narxi (1 ' + un + ')'; $('pfLblCost').textContent = 'Tannarx (1 ' + un + ')'; $('pfLblProfit').textContent = 'Foyda (1 ' + un + ')';
     st.rows.forEach((r, i) => {
       const m = mat(r.material_id), el = $('pfLine' + i); if (!el) return;
@@ -705,10 +712,10 @@ async function fProductForm(p) {
     '<select class="inp" id="pfUnit" style="width:90px">' + PROD_UNITS.map(u => opt(u, u, st.unit)).join('') + '</select></span></label>' +
     '<label class="auth-lbl" style="flex:1;min-width:180px;margin:0"><span id="pfLblPrice">Sotuv narxi (1 dona)</span><span style="display:flex;gap:6px"><input class="inp" id="pfPrice" inputmode="decimal" value="' + esc(p ? p.price : '') + '" placeholder="30000" style="flex:1;min-width:0">' +
     '<select class="inp" id="pfCur" style="width:78px"><option value="UZS"' + (st.currency === 'UZS' ? ' selected' : '') + '>so\'m</option><option value="USD"' + (st.currency === 'USD' ? ' selected' : '') + '>USD</option></select></span></label></div>' +
-    '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px">' +
+    '<div class="pf-sum" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;align-items:start">' +
     '<div class="scard" style="padding:10px 12px"><div class="sc-l">Partiya xomashyosi</div><div class="sc-v num" id="pfBatch" style="font-size:18px">0</div><div class="sc-s" id="pfOutTxt"></div></div>' +
     '<div class="scard" style="padding:10px 12px"><div class="sc-l" id="pfLblCost">Tannarx (1 dona)</div><div class="sc-v num" id="pfCost" style="font-size:18px">0</div><div class="sc-s" id="pfCostSub"></div></div>' +
-    '<div class="scard" style="padding:10px 12px"><div class="sc-l" id="pfLblProfit">Foyda (1 dona)</div><div class="sc-v num" id="pfProfit" style="font-size:18px">0</div></div></div>' +
+    '<div class="scard" style="padding:10px 12px"><div class="sc-l" id="pfLblProfit">Foyda (1 dona)</div><div class="sc-v num" id="pfProfit" style="font-size:18px">0</div><div class="sc-s" id="pfProfitSub"></div></div></div>' +
     '<div class="modal-btns"><button class="btn ghost" id="pfNo">Bekor qilish</button><button class="btn" id="pfYes">Saqlash</button></div>', true);
   { const md = document.querySelector('#modalRoot .modal'); if (md) md.classList.add('pf-modal'); }
   drawRows(); drawEx();

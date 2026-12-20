@@ -1263,3 +1263,17 @@ th.att-c.now { color: var(--primary); }
 .o-item .o-price { flex: 1 1 0; }
 .o-item .qstep { flex: 1 1 0; min-width: 0; justify-content: space-between; background: var(--bg-surface); }
 .o-item .qstep .qv-inp { flex: 1; min-width: 0; width: auto; font-size: 16px; }
+
+.pf-sum .sc-s { font-size: 11px; line-height: 1.4; margin-top: 4px; }
+.pf-ln { display: flex; justify-content: space-between; gap: 8px; }
+.pf-ln span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-ln .num { flex: none; }
+@media (max-width: 700px) { .pf-sum { grid-template-columns: 1fr !important; } }
+
+.pf-sum .sc-s { max-height: 62px; overflow-y: auto; padding-right: 2px; }
+.pf-sum .sc-s::-webkit-scrollbar { width: 4px; }
+.pf-sum .sc-s::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+
+.wh-grid > .panel { margin: 0 !important; }
+.pf-sum { align-items: stretch !important; }
+.pf-sum .scard { display: flex; flex-direction: column; min-height: 118px; }
