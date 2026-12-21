@@ -215,6 +215,22 @@ async function fWhPage(el) {
   $('whNew').onclick = () => fReceiptForm({ admin: false, onDone: () => renderTab('wh') });
   $('whProd').onclick = () => fProdForm(() => renderTab('wh'));
 }
+/* Omborchi / moliyachi: berilgan oylik/avans va davomat (hisoblangan summa ko'rsatilmaydi) */
+async function fMePage(el) {
+  const [s, a, f] = await Promise.all([api('/me/salary'), api('/me/attendance'), api('/me/feed')]);
+  const tx = t => '<div class="li-row"><div><b>' + (t.type === 'avans' ? 'Avans berildi' : 'Oylik berildi') + '</b><div class="sub muted">' + t.t + (t.note ? ' · ' + esc(t.note) : '') + '</div></div><b class="num">' + fmt(t.amount_uzs) + '</b></div>';
+  el.innerHTML = pageHead('Mening maoshim', esc(s.name) + (s.hired_at ? ' · ' + s.hired_at + ' dan' : ''), '') +
+    '<div class="emp-hero ok" style="margin-bottom:12px"><div class="eh-top">' + icon('wallet') + '<span>Sizga berilgan jami</span></div><div class="eh-val num">' + fmt(s.paid_total) + ' so\'m</div></div>' +
+    '<div class="stat-cards" style="margin-bottom:14px"><div class="scard"><div class="sc-l">Oylik berilgan</div><div class="sc-v num" style="color:var(--success-strong)">' + fmt(s.paid_oylik) + '</div></div>' +
+    '<div class="scard"><div class="sc-l">Avans berilgan</div><div class="sc-v num" style="color:var(--danger-strong)">' + fmt(s.paid_avans) + '</div></div>' +
+    '<div class="scard"><div class="sc-l">Shu oy ishlagan</div><div class="sc-v num">' + a.worked_days + '</div><div class="sc-s">kun</div></div></div>' +
+    '<div class="wh-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;align-items:stretch">' +
+    '<div class="panel"><div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('wallet') + '</span><div class="p-title">Berilgan oylik va avans</div></div></div>' + (s.txs.map(tx).join('') || '<div class="empty">Hali yozuv yo\'q</div>') + '</div>' +
+    '<div class="panel"><div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('clock') + '</span><div class="p-title">Davomat — ' + MONTHS_UZ[+a.month.slice(5) - 1] + '</div></div></div>' +
+    (a.today.length ? '<div class="muted sm" style="margin-bottom:6px">Bugun: ' + a.today.map(r => r.i + ' → ' + (r.o || '…')).join(', ') + '</div>' : '<div class="muted sm" style="margin-bottom:6px">Bugun hali belgilanmagan</div>') +
+    (a.days.map(x => '<div class="li-row"><div><b>' + x.d.slice(8) + '.' + x.d.slice(5, 7) + '</b><div class="sub muted">' + x.rows.map(r => r.i + ' → ' + (r.o || '…')).join(', ') + '</div></div><b class="num" style="color:var(--success-strong)">' + (x.frac >= 1 ? '1 kun' : x.frac.toFixed(2) + ' kun') + '</b></div>').join('') || '<div class="empty">Bu oy hali davomat yo\'q</div>') + '</div></div>';
+  if (s.unread > 0) api('/me/seen', { method: 'POST' }).catch(() => {});
+}
 /* Omborchi / moliyachi: faqat o'zi qilgan amaliyotlar hisoboti */
 async function fFinPage(el) {
   let d;
@@ -1026,7 +1042,7 @@ async function fEmpExtra() {
   box.innerHTML = '<div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('clock') + '</span><div><div class="p-title">Bugungi davomat</div>' +
     '<div class="p-sub">Ish joyidagi QR kodni skanerlab keldi/ketdi belgilang</div></div></div></div>' +
     (d.today.length ? d.today.map(r => '<div class="li-row"><span>Keldi <b class="num">' + r.i + '</b></span><span>Ketdi <b class="num">' + (r.o || '…') + '</b></span></div>').join('') : '<div class="muted sm">Bugun hali belgilanmagan</div>') +
-    '<div class="muted sm" style="margin-top:8px">Shu oy: <b>' + d.worked_days + '</b> kun ishlangan · davomat bo\'yicha hisoblangan <b>' + fmt(d.accrued_uzs) + ' so\'m</b></div>' +
+    '<div class="muted sm" style="margin-top:8px">Shu oy: <b>' + d.worked_days + '</b> kun ishlangan</div>' +
     (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData ? '<button class="btn big" id="empScan" style="margin-top:12px">' + icon('camera', 's') + ' QR kodni skanerlash</button>' : '');
   w.insertBefore(box, w.children[1] || null);
   if ($('empScan')) $('empScan').onclick = () => { location.href = '/davomat?scan=1'; };
@@ -1046,8 +1062,8 @@ async function fEmpExtra() {
       (sub ? '<div class="sub muted">' + sub + '</div>' : '') + '<div class="sub muted" style="text-align:right">' + e.t + '</div></div></div>';
     if (e.k === 'in') return mk('', 'check', 'Ishga keldingiz', '');
     if (e.k === 'out') { const h = Math.floor(e.hours), m = Math.round((e.hours - h) * 60); return mk('', 'clock', 'Ishdan ketdingiz', 'Ishlagan vaqt: ' + h + ' soat ' + m + ' daqiqa'); }
-    if (e.k === 'avans') return mk('', 'wallet', 'Avans berildi: <span style="color:var(--danger-strong)">−' + fmt(e.amount) + ' so\'m</span>', (e.note ? esc(e.note) + ' · ' : '') + (e.by ? esc(e.by) : ''));
-    return mk('', 'wallet', 'Oylik hisoblandi: <span style="color:var(--success-strong)">+' + fmt(e.amount) + ' so\'m</span>', (e.note ? esc(e.note) : ''));
+    if (e.k === 'avans') return mk('', 'wallet', 'Avans berildi: <b>' + fmt(e.amount) + ' so\'m</b>', (e.note ? esc(e.note) + ' · ' : '') + (e.by ? esc(e.by) : ''));
+    return mk('', 'wallet', 'Oylik berildi: <b>' + fmt(e.amount) + ' so\'m</b>', (e.note ? esc(e.note) : ''));
   };
   const fp = document.createElement('div');
   fp.className = 'panel';

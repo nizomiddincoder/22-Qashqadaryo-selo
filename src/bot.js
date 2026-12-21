@@ -178,11 +178,9 @@ async function empMoney(m) {
   if (!e) return tg('sendMessage', { chat_id: m.chat.id, text: NOT_EMP });
   const s = (await q(`SELECT coalesce(sum(amount_uzs) FILTER (WHERE type='oylik'),0) AS o, coalesce(sum(amount_uzs) FILTER (WHERE type='avans'),0) AS a FROM employee_tx WHERE seller_id = $1`, [e.id])).rows[0];
   const last = (await q(`SELECT type, amount_uzs, note, to_char(created_at AT TIME ZONE 'Asia/Tashkent', 'DD.MM HH24:MI') AS t FROM employee_tx WHERE seller_id = $1 ORDER BY id DESC LIMIT 6`, [e.id])).rows;
-  const bal = Number(s.o) - Number(s.a);
-  return tg('sendMessage', { chat_id: m.chat.id, text: '💰 Oylik va avans\n\n' +
-    `Hisoblangan oylik: ${fmtUz(Number(s.o))} so'm\nOlingan avans: ${fmtUz(Number(s.a))} so'm\n` +
-    (bal >= 0 ? `Sizga chiqadigan: ${fmtUz(bal)} so'm` : `Qarzingiz: ${fmtUz(-bal)} so'm`) +
-    (last.length ? '\n\nOxirgi amaliyotlar:\n' + last.map(t => `• ${t.t} — ${t.type === 'avans' ? 'Avans −' : 'Oylik +'}${fmtUz(Number(t.amount_uzs))}${t.note ? ' (' + t.note + ')' : ''}`).join('\n') : '') });
+  return tg('sendMessage', { chat_id: m.chat.id, text: '💰 Berilgan oylik va avans\n\n' +
+    `Oylik berilgan: ${fmtUz(Number(s.o))} so'm\nAvans berilgan: ${fmtUz(Number(s.a))} so'm` +
+    (last.length ? '\n\nOxirgi amaliyotlar:\n' + last.map(t => `• ${t.t} — ${t.type === 'avans' ? 'Avans' : 'Oylik'}: ${fmtUz(Number(t.amount_uzs))} so'm${t.note ? ' (' + t.note + ')' : ''}`).join('\n') : '') });
 }
 
 async function empDays(m) {

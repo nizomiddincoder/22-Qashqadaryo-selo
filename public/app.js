@@ -1298,7 +1298,7 @@ async function renderAdmin(tab) {
 }
 // Yon menyu tartibi: Boshqaruv, Leadlar, Sotuv, Savdolar, Xomashyo, Mahsulotlar, qolganlari o'z tartibida. Sozlamalar — pastda (kun/tun tugmasi oldida)
 function navTabs() {
-  if (ME && (ME.role === 'finance' || ME.role === 'warehouse')) return [['wh', 'Ombor', 'database', '#0EA5E9'], ['pos', 'Sotuv', 'cart', '#FBBF24'], ['fin', 'Hisobot', 'wallet', '#22C55E']];
+  if (ME && (ME.role === 'finance' || ME.role === 'warehouse')) return [['wh', 'Ombor', 'database', '#0EA5E9'], ['pos', 'Sotuv', 'cart', '#FBBF24'], ['fin', 'Hisobot', 'wallet', '#22C55E'], ['me', 'Maosh', 'clock', '#8B5CF6']];
   const first = ['dash', 'leads', 'pos', 'expenses', 'sales', 'warehouse', 'materials', 'products'];
   const rest = ADMIN_TABS.filter(t => !first.includes(t[0]) && t[0] !== 'settings');
   return first.map(k => ADMIN_TABS.find(t => t[0] === k)).filter(Boolean).concat(rest);
@@ -1369,6 +1369,7 @@ async function renderTab(tab) {
   try {
     if (tab === 'fin' && typeof fFinPage === 'function') await fFinPage(el);
     else if (tab === 'wh' && typeof fWhPage === 'function') await fWhPage(el);
+    else if (tab === 'me' && typeof fMePage === 'function') await fMePage(el);
     else if (tab === 'dash') { await renderDash(el); if (typeof fDashExtra === 'function') await fDashExtra(el); }
     else if (typeof FTABS !== 'undefined' && FTABS[tab]) await FTABS[tab](el);
     else if (tab === 'pos') await renderPos(el);
@@ -2786,8 +2787,6 @@ async function renderEmployee() {
   setRate(d.usd_rate);
   const cid = tgChatId();
   if (cid) api('/me/tg', { method: 'POST', body: { tg_chat_id: cid } }).catch(() => {});
-  const bal = d.balance_uzs;
-  const pos = bal >= 0;
   app.innerHTML =
     '<header class="topbar">' +
     '<div><div class="shop-name">Mening maoshim</div><div class="muted sm">' + esc(d.name) + (d.hired_at ? ' · ' + d.hired_at + ' dan' : '') + '</div></div>' +
@@ -2798,22 +2797,19 @@ async function renderEmployee() {
     '</div></header>' +
     '<div class="wrap" id="empWrap">' +
 
-    // Balans kartasi
-    '<div class="emp-hero ' + (pos ? 'ok' : 'debt') + '">' +
-    '<div class="eh-top">' + icon(pos ? 'wallet' : 'book') + '<span>' + (pos ? 'Sizga chiqadigan' : 'Siz qarzdorsiz') + '</span></div>' +
-    '<div class="eh-val num">' + fmt(Math.abs(bal)) + ' so\'m</div>' +
-    (USD_RATE > 0 ? '<div class="eh-sub">≈ $' + fmtUsd(usdOf(Math.abs(bal))) + '</div>' : '') +
+    // Berilgan summa (hisoblangan oylik ko'rsatilmaydi)
+    '<div class="emp-hero ok">' +
+    '<div class="eh-top">' + icon('wallet') + '<span>Sizga berilgan jami</span></div>' +
+    '<div class="eh-val num">' + fmt(d.paid_total) + ' so\'m</div>' +
+    (USD_RATE > 0 ? '<div class="eh-sub">≈ $' + fmtUsd(usdOf(d.paid_total)) + '</div>' : '') +
     '</div>' +
-
-    // Oylik maosh + jami
     '<div class="stat-cards">' +
-    '<div class="scard"><div class="sc-l">Oylik maosh</div><div class="sc-v" style="font-size:17px">' + salaryText(d.salary_amount, d.salary_currency) + '</div></div>' +
-    '<div class="scard"><div class="sc-l">Jami hisoblangan</div><div class="sc-v num" style="color:var(--success-strong)">' + fmt(d.total_oylik) + '</div><div class="sc-s">so\'m</div></div>' +
-    '<div class="scard"><div class="sc-l">Jami olingan avans</div><div class="sc-v num" style="color:var(--danger-strong)">' + fmt(d.total_avans) + '</div><div class="sc-s">so\'m</div></div>' +
+    '<div class="scard"><div class="sc-l">Oylik berilgan</div><div class="sc-v num" style="color:var(--success-strong)">' + fmt(d.paid_oylik) + '</div><div class="sc-s">so\'m</div></div>' +
+    '<div class="scard"><div class="sc-l">Avans berilgan</div><div class="sc-v num" style="color:var(--danger-strong)">' + fmt(d.paid_avans) + '</div><div class="sc-s">so\'m</div></div>' +
     '</div>' +
 
     // Tarix
-    '<div class="panel"><div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('history') + '</span><div class="p-title">Maosh harakatlari</div></div></div>' +
+    '<div class="panel"><div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('history') + '</span><div class="p-title">Berilgan oylik va avans</div></div></div>' +
     (d.txs.length ? '<div id="empTxs">' + d.txs.map(empTxRow).join('') + '</div>'
       : '<div class="empty">' + icon('wallet') + 'Hali yozuv yo\'q</div>') +
     '</div></div>';
@@ -2826,11 +2822,11 @@ async function renderEmployee() {
 
 function empTxRow(t) {
   const isAvans = t.type === 'avans';
-  const amtTxt = (isAvans ? '− ' : '+ ') + fmt(t.amount_uzs) + ' so\'m' + (t.currency === 'USD' ? ' ($' + fmtUsd(t.orig_amount) + ')' : usdTail(t.amount_uzs));
+  const amtTxt = fmt(t.amount_uzs) + ' so\'m' + (t.currency === 'USD' ? ' ($' + fmtUsd(t.orig_amount) + ')' : usdTail(t.amount_uzs));
   return '<div class="li-row">' +
     '<div class="t-name"><span class="tx-ic ' + (isAvans ? 'out' : 'in') + '">' + icon(isAvans ? 'cash' : 'plus') + '</span>' +
-    '<div><b>' + (isAvans ? 'Avans' : 'Oylik hisoblandi') + '</b><div class="sub">' + t.t + (t.note ? ' · ' + esc(t.note) : '') + '</div></div></div>' +
-    '<b class="num" style="color:' + (isAvans ? 'var(--danger-strong)' : 'var(--success-strong)') + '">' + amtTxt + '</b></div>';
+    '<div><b>' + (isAvans ? 'Avans berildi' : 'Oylik berildi') + '</b><div class="sub">' + t.t + (t.note ? ' · ' + esc(t.note) : '') + '</div></div></div>' +
+    '<b class="num">' + amtTxt + '</b></div>';
 }
 
 /* ===== Taklif havolasi orqali qabul ===== */

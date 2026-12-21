@@ -16,6 +16,18 @@ const adminOrFin = middleware(['admin', 'finance']);
 const customerOnly = middleware('customer');
 const dealerOnly = middleware('dealer');
 const sellerOnly = middleware('seller');
+// Xodim (sotuvchi, omborchi, moliyachi) o'zining xodim yozuvi bilan ishlaydi
+const empAuth = [middleware(['seller', 'warehouse', 'finance']), async (req, res, next) => {
+  try {
+    if (req.user.role === 'seller') req.empId = req.user.id;
+    else {
+      const r = (await q('SELECT id FROM sellers WHERE staff_id = $1', [req.user.id])).rows[0];
+      if (!r) throw new Error('Xodim topilmadi');
+      req.empId = r.id;
+    }
+    next();
+  } catch (e) { next(e); }
+}];
 const TZ = 'Asia/Tashkent';
 const TODAY = `(now() AT TIME ZONE '${TZ}')::date`;
 const MONTH_START = `date_trunc('month', now() AT TIME ZONE '${TZ}')`;
@@ -773,11 +785,11 @@ router.delete('/attendance/:id', adminOnly, async (req, res, next) => {
 
 // Xodimning o'z davomati (mini app)
 // Xodim bilan bo'lgan har bir amaliyot: keldi/ketdi, oylik, avans — xabarlar ko'rinishida (yangisi tepada)
-router.get('/me/feed', sellerOnly, async (req, res, next) => {
+router.get('/me/feed', empAuth, async (req, res, next) => {
   try {
     const fmtD = d => new Date(d).toLocaleString('sv-SE', { timeZone: TZ }).slice(0, 16);
-    const att = (await q(`SELECT check_in, check_out FROM attendance WHERE seller_id = $1 ORDER BY id DESC LIMIT 80`, [req.user.id])).rows;
-    const txs = (await q(`SELECT type, amount_uzs, note, by_name, created_at FROM employee_tx WHERE seller_id = $1 ORDER BY id DESC LIMIT 80`, [req.user.id])).rows;
+    const att = (await q(`SELECT check_in, check_out FROM attendance WHERE seller_id = $1 ORDER BY id DESC LIMIT 80`, [req.empId])).rows;
+    const txs = (await q(`SELECT type, amount_uzs, note, by_name, created_at FROM employee_tx WHERE seller_id = $1 ORDER BY id DESC LIMIT 80`, [req.empId])).rows;
     const ev = [];
     for (const r of att) {
       ev.push({ k: 'in', at: new Date(r.check_in) });
@@ -789,12 +801,12 @@ router.get('/me/feed', sellerOnly, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-router.get('/me/attendance', sellerOnly, async (req, res, next) => {
+router.get('/me/attendance', empAuth, async (req, res, next) => {
   try {
-    const a = await monthAccrual(req.user.id, curMonth());
+    const a = await monthAccrual(req.empId, curMonth());
     const today = (await q(`SELECT to_char(check_in AT TIME ZONE '${TZ}', 'HH24:MI') AS i, to_char(check_out AT TIME ZONE '${TZ}', 'HH24:MI') AS o
-      FROM attendance WHERE seller_id = $1 AND work_date = ${TODAY} ORDER BY check_in`, [req.user.id])).rows;
-    res.json({ month: a.month, worked_days: a.worked_days, units: a.units, accrued_uzs: a.accrued_uzs, days: a.days.slice().reverse(), today });
+      FROM attendance WHERE seller_id = $1 AND work_date = ${TODAY} ORDER BY check_in`, [req.empId])).rows;
+    res.json({ month: a.month, worked_days: a.worked_days, units: a.units, days: a.days.slice().reverse(), today });
   } catch (e) { next(e); }
 });
 

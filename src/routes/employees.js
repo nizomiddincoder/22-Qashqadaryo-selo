@@ -4,6 +4,18 @@ const { pool, q, getSettings } = require('../db');
 const { sign, middleware, hashPin, checkPin } = require('../auth');
 
 const sellerOnly = middleware('seller');
+// Xodim (sotuvchi, omborchi, moliyachi) o'zining xodim yozuvi bilan ishlaydi
+const empAuth = [middleware(['seller', 'warehouse', 'finance']), async (req, res, next) => {
+  try {
+    if (req.user.role === 'seller') req.empId = req.user.id;
+    else {
+      const r = (await q('SELECT id FROM sellers WHERE staff_id = $1', [req.user.id])).rows[0];
+      if (!r) throw new Error('Xodim topilmadi');
+      req.empId = r.id;
+    }
+    next();
+  } catch (e) { next(e); }
+}];
 const TZ = 'Asia/Tashkent';
 
 function genPin() { return String(Math.floor(1000 + Math.random() * 9000)); }
@@ -65,33 +77,32 @@ router.post('/invite/:token/accept', async (req, res, next) => {
 
 /* ===== Xodimning o'z maosh sahifasi ===== */
 // Telegram chat id ni saqlash (mini app orqali, kirgandan keyin)
-router.post('/me/tg', sellerOnly, async (req, res, next) => {
+router.post('/me/tg', empAuth, async (req, res, next) => {
   try {
     const tg = req.body.tg_chat_id ? String(req.body.tg_chat_id).slice(0, 32) : null;
-    if (tg) await q('UPDATE sellers SET tg_chat_id = $1 WHERE id = $2', [tg, req.user.id]);
+    if (tg) await q('UPDATE sellers SET tg_chat_id = $1 WHERE id = $2', [tg, req.empId]);
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
 
-router.get('/me/salary', sellerOnly, async (req, res, next) => {
+router.get('/me/salary', empAuth, async (req, res, next) => {
   try {
-    const s = (await q(`SELECT id, name, phone, salary_amount, salary_currency, to_char(hired_at,'YYYY-MM-DD') AS hired_at, salary_seen_at FROM sellers WHERE id = $1`, [req.user.id])).rows[0];
+    const s = (await q(`SELECT id, name, phone, salary_amount, salary_currency, to_char(hired_at,'YYYY-MM-DD') AS hired_at, salary_seen_at FROM sellers WHERE id = $1`, [req.empId])).rows[0];
     if (!s) throw new Error('Xodim topilmadi');
     const txs = (await q(`
       SELECT id, type, amount_uzs, orig_amount, currency, note, created_at,
         to_char((created_at AT TIME ZONE '${TZ}'), 'YYYY-MM-DD HH24:MI') AS t
-      FROM employee_tx WHERE seller_id = $1 ORDER BY id DESC LIMIT 300`, [req.user.id])).rows;
-    const bal = Number((await q(`SELECT coalesce(sum(CASE WHEN type='oylik' THEN amount_uzs ELSE -amount_uzs END), 0) AS b FROM employee_tx WHERE seller_id = $1`, [req.user.id])).rows[0].b);
+      FROM employee_tx WHERE seller_id = $1 ORDER BY id DESC LIMIT 300`, [req.empId])).rows;
     const sums = (await q(`SELECT
         coalesce(sum(amount_uzs) FILTER (WHERE type='oylik'),0) AS oylik,
-        coalesce(sum(amount_uzs) FILTER (WHERE type='avans'),0) AS avans FROM employee_tx WHERE seller_id = $1`, [req.user.id])).rows[0];
+        coalesce(sum(amount_uzs) FILTER (WHERE type='avans'),0) AS avans FROM employee_tx WHERE seller_id = $1`, [req.empId])).rows[0];
     const seenAt = s.salary_seen_at ? new Date(s.salary_seen_at).getTime() : 0;
     const unread = txs.filter(t => new Date(t.created_at).getTime() > seenAt).length;
     const st = await getSettings();
     res.json({
       name: s.name, phone: s.phone || '', hired_at: s.hired_at,
-      salary_amount: Number(s.salary_amount), salary_currency: s.salary_currency || 'UZS',
-      balance_uzs: bal, total_oylik: Number(sums.oylik), total_avans: Number(sums.avans),
+      // Xodim hisoblangan oylikni ko'rmaydi — faqat berilgan oylik va avans
+      paid_oylik: Number(sums.oylik), paid_avans: Number(sums.avans), paid_total: Number(sums.oylik) + Number(sums.avans),
       usd_rate: Number(st.usd_rate), unread,
       txs: txs.map(t => ({ id: t.id, type: t.type, amount_uzs: Number(t.amount_uzs), orig_amount: Number(t.orig_amount), currency: t.currency, note: t.note, t: t.t }))
     });
@@ -99,9 +110,9 @@ router.get('/me/salary', sellerOnly, async (req, res, next) => {
 });
 
 // Xabarlarni "o'qildi" deb belgilash
-router.post('/me/seen', sellerOnly, async (req, res, next) => {
+router.post('/me/seen', empAuth, async (req, res, next) => {
   try {
-    await q('UPDATE sellers SET salary_seen_at = now() WHERE id = $1', [req.user.id]);
+    await q('UPDATE sellers SET salary_seen_at = now() WHERE id = $1', [req.empId]);
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
