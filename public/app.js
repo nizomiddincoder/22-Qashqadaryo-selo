@@ -2086,11 +2086,11 @@ async function renderSellersTab(el) {
         '<button class="icon-btn sm flat danger" data-revoke="' + i.id + '" title="Bekor qilish" aria-label="Bekor qilish">' + icon('trash', 's') + '</button></div></div>'
       ).join('') + '</div>' : '') +
     (d.sellers.length ? '<div class="table-wrap"><table class="table"><thead>' +
-    '<tr><th>Xodim</th><th>PIN</th><th class="r">Oylik maosh</th><th class="r">Balans</th><th>Holat</th></tr></thead><tbody>' +
+    '<tr><th>Xodim</th><th>PIN / rol</th><th class="r">Oylik maosh</th><th class="r">Balans</th><th>Holat</th></tr></thead><tbody>' +
     d.sellers.map(s =>
       '<tr class="' + (s.is_active ? '' : 'row-off') + '" data-led="' + s.id + '" style="cursor:pointer">' +
       '<td><div class="t-name">' + avatar(s.name, 36) + '<div><b>' + esc(s.name) + '</b><div class="sub">' + esc(s.phone || 'telefon yo\'q') + '</div></div></div></td>' +
-      '<td><b class="num" style="letter-spacing:3px;color:var(--acc)">' + esc(s.pin_view || '—') + '</b></td>' +
+      '<td>' + (s.staff_role ? '<span class="badge ' + (s.staff_role === 'finance' ? 'b-info' : 'b-neu') + ' nodot">' + (s.staff_role === 'finance' ? 'Moliyachi' : 'Omborchi') + '</span>' : '<b class="num" style="letter-spacing:3px;color:var(--acc)">' + esc(s.pin_view || '—') + '</b>') + '</td>' +
       '<td class="r num">' + (s.salary_amount > 0 ? salaryText(s.salary_amount, s.salary_currency) : '<span class="muted">belgilanmagan</span>') + '</td>' +
       '<td class="r num">' + balCell(s.balance_uzs) + '</td>' +
       '<td>' + (s.is_active ? '<span class="badge b-ok">Faol</span>' : '<span class="badge b-no">Bloklangan</span>') + '</td></tr>'
@@ -2233,7 +2233,7 @@ async function openEmployeeLedger(id, onChange) {
   const refresh = () => { openEmployeeLedger(id, onChange); if (onChange) onChange(); };
   openModal(
     '<div style="display:flex;gap:12px;align-items:center;margin-bottom:6px">' + avatar(s.name, 48) +
-    '<div style="flex:1;min-width:0"><h3 style="margin:0">' + esc(s.name) + (s.is_active ? '' : ' <span class="badge b-no">Bloklangan</span>') + '</h3><div class="muted sm">' + esc(s.phone || 'telefon yo\'q') + (s.hired_at ? ' · ' + s.hired_at + ' dan' : '') + ' · PIN: <b class="num" style="letter-spacing:2px">' + esc(s.pin_view || '—') + '</b></div></div>' +
+    '<div style="flex:1;min-width:0"><h3 style="margin:0">' + esc(s.name) + (s.is_active ? '' : ' <span class="badge b-no">Bloklangan</span>') + '</h3><div class="muted sm">' + esc(s.phone || 'telefon yo\'q') + (s.hired_at ? ' · ' + s.hired_at + ' dan' : '') + ' · ' + (s.staff_role ? (s.staff_role === 'finance' ? 'Moliyachi' : 'Omborchi') : 'PIN: <b class="num" style="letter-spacing:2px">' + esc(s.pin_view || '—') + '</b>') + '</div></div>' +
     '<button class="btn soft" id="elName">' + icon('edit', 's') + 'Ism</button></div>' +
     '<div class="emp-hero ' + (bal >= 0 ? 'ok' : 'debt') + '" style="margin:10px 0">' +
     '<div class="eh-top">' + icon(bal >= 0 ? 'wallet' : 'book') + '<span>' + (bal >= 0 ? 'Xodimga chiqadigan' : 'Xodim qarzdor') + '</span></div>' +
@@ -2252,7 +2252,7 @@ async function openEmployeeLedger(id, onChange) {
     '<button class="btn soft" id="elEdit">' + icon('edit', 's') + 'Maoshni o\'zgartirish</button>' +
     '</div>' +
     '<div class="filters" style="margin-top:8px">' +
-    '<button class="btn soft" id="elPin">' + icon('key', 's') + 'PIN almashtirish</button>' +
+    (s.staff_role ? '' : '<button class="btn soft" id="elPin">' + icon('key', 's') + 'PIN almashtirish</button>') +
     '<button class="btn soft" id="elPhone">' + icon('phone', 's') + 'Telefon</button>' +
     '<button class="btn ' + (s.is_active ? 'danger-ghost' : 'soft') + '" id="elToggle">' + icon('pause', 's') + (s.is_active ? 'Bloklash' : 'Blokdan chiqarish') + '</button>' +
     '<button class="btn soft" id="elBot">' + icon('send', 's') + 'Bot havolasi</button>' +
@@ -2276,7 +2276,7 @@ async function openEmployeeLedger(id, onChange) {
   $('elAdv').onclick = () => openSalaryEntry(id, 'avans', s.name, refresh);
   $('elSal').onclick = () => openSalaryEntry(id, 'oylik', s.name, refresh);
   $('elEdit').onclick = () => openEditSalary(id, s.salary_amount, s.salary_currency, refresh);
-  $('elPin').onclick = async () => {
+  if ($('elPin')) $('elPin').onclick = async () => {
     if (await askModal('PIN almashtirilsinmi?', { okText: 'Almashtirish' })) {
       try { const r = await api('/sellers/' + id + '/reset-pin', { method: 'POST' }); openPinModal(r.pin, 'Yangi PIN'); if (onChange) onChange(); }
       catch (e) { toast(e.message); }

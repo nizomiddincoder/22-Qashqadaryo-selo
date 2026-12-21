@@ -29,7 +29,7 @@ const BAL_EXPR = `(SELECT coalesce(sum(CASE WHEN t.type='oylik' THEN t.amount_uz
 router.get('/sellers', adminOnly, async (req, res, next) => {
   try {
     const { rows } = await q(`
-      SELECT s.id, s.name, s.phone, s.is_active, s.pin_view,
+      SELECT s.id, s.name, s.phone, s.is_active, s.pin_view, (SELECT su.role FROM staff_users su WHERE su.id = s.staff_id) AS staff_role,
         s.salary_amount, s.salary_currency, to_char(s.hired_at, 'YYYY-MM-DD') AS hired_at,
         ${BAL_EXPR} AS balance_uzs,
         (SELECT max(t.created_at) FROM employee_tx t WHERE t.seller_id = s.id) AS last_tx,
@@ -40,7 +40,7 @@ router.get('/sellers', adminOnly, async (req, res, next) => {
       FROM sellers s WHERE s.is_system = false ORDER BY s.is_active DESC, s.name`);
     res.json({
       sellers: rows.map(r => ({
-        id: r.id, name: r.name, phone: r.phone || '', pin_view: r.pin_view || '', is_active: r.is_active,
+        id: r.id, name: r.name, phone: r.phone || '', pin_view: r.pin_view || '', is_active: r.is_active, staff_role: r.staff_role || '',
         salary_amount: Number(r.salary_amount), salary_currency: r.salary_currency || 'UZS', hired_at: r.hired_at,
         balance_uzs: Number(r.balance_uzs),
         last_tx: r.last_tx ? new Date(r.last_tx).toLocaleString('sv-SE', { timeZone: TZ }).slice(0, 16) : null,
@@ -65,6 +65,7 @@ router.post('/sellers', adminOnly, async (req, res, next) => {
 
 router.post('/sellers/:id/reset-pin', adminOnly, async (req, res, next) => {
   try {
+    if ((await q('SELECT 1 FROM sellers WHERE id = $1 AND staff_id IS NOT NULL', [req.params.id])).rows.length) throw new Error('Bu xodim login-parol bilan kiradi (Omborchi/moliyachi bo\'limida parolni almashtiring)');
     const pin = await uniquePin(+req.params.id);
     await q('UPDATE sellers SET pin_hash = $1, pin_view = $2 WHERE id = $3', [hashPin(pin), pin, req.params.id]);
     res.json({ pin });
@@ -137,7 +138,7 @@ router.post('/sellers/:id/salary', adminOnly, async (req, res, next) => {
 // Xodim moliyaviy tarixi + balans (admin ko'rinishi)
 router.get('/sellers/:id/ledger', adminOnly, async (req, res, next) => {
   try {
-    const s = (await q(`SELECT id, name, phone, salary_amount, salary_currency, is_active, pin_view, tg_token, tg_chat_id IS NOT NULL AS tg_linked, last_login_at, to_char(hired_at,'YYYY-MM-DD') AS hired_at FROM sellers WHERE id = $1 AND is_system = false`, [req.params.id])).rows[0];
+    const s = (await q(`SELECT id, name, phone, salary_amount, salary_currency, is_active, pin_view, (SELECT su.role FROM staff_users su WHERE su.id = sellers.staff_id) AS staff_role, tg_token, tg_chat_id IS NOT NULL AS tg_linked, last_login_at, to_char(hired_at,'YYYY-MM-DD') AS hired_at FROM sellers WHERE id = $1 AND is_system = false`, [req.params.id])).rows[0];
     if (!s) throw new Error('Xodim topilmadi');
     const txs = (await q(`
       SELECT id, type, amount_uzs, orig_amount, currency, note, by_name,
@@ -148,7 +149,7 @@ router.get('/sellers/:id/ledger', adminOnly, async (req, res, next) => {
         coalesce(sum(amount_uzs) FILTER (WHERE type='oylik'),0) AS oylik,
         coalesce(sum(amount_uzs) FILTER (WHERE type='avans'),0) AS avans FROM employee_tx WHERE seller_id = $1`, [req.params.id])).rows[0];
     res.json({
-      seller: { id: s.id, name: s.name, phone: s.phone || '', salary_amount: Number(s.salary_amount), salary_currency: s.salary_currency || 'UZS', hired_at: s.hired_at, is_active: s.is_active, pin_view: s.pin_view || '', link: baseUrl(req) + '/?ek=' + s.tg_token, entered: !!(s.last_login_at || s.tg_linked) },
+      seller: { id: s.id, name: s.name, phone: s.phone || '', salary_amount: Number(s.salary_amount), salary_currency: s.salary_currency || 'UZS', hired_at: s.hired_at, is_active: s.is_active, pin_view: s.pin_view || '', staff_role: s.staff_role || '', link: baseUrl(req) + '/?ek=' + s.tg_token, entered: !!(s.last_login_at || s.tg_linked) },
       balance_uzs: bal, total_oylik: Number(sums.oylik), total_avans: Number(sums.avans),
       txs: txs.map(t => ({ id: t.id, type: t.type, amount_uzs: Number(t.amount_uzs), orig_amount: Number(t.orig_amount), currency: t.currency, note: t.note, by_name: t.by_name, t: t.t }))
     });

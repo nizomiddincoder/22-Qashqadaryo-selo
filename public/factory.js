@@ -816,17 +816,19 @@ FTABS.staff = async function (el) {
     '<div class="table-wrap"><table class="table"><thead><tr><th>Ism</th><th>Roli</th><th>Login</th><th>Holati</th><th></th></tr></thead><tbody>' +
     (d.staff.map(s => '<tr><td><b>' + esc(s.name) + '</b></td><td>' + (s.role === 'finance' ? '<span class="badge b-info nodot">Moliyachi</span>' : '<span class="badge b-neu nodot">Omborchi</span>') + '</td><td>' + esc(s.username) + '</td>' +
       '<td>' + (s.is_active ? '<span class="badge b-ok">Faol</span>' : '<span class="badge b-neu">O\'chirilgan</span>') + '</td>' +
-      '<td><div class="acts"><button class="btn ghost sm" data-pw="' + s.id + '">' + icon('key', 's') + 'Parol</button>' +
+      '<td><div class="acts">' + (s.seller_id ? '<button class="btn sm" data-emp="' + s.seller_id + '">' + icon('wallet', 's') + 'Maosh / havola</button>' : '') + '<button class="btn ghost sm" data-pw="' + s.id + '">' + icon('key', 's') + 'Parol</button>' +
       '<button class="btn ghost sm" data-tg="' + s.id + '" data-on="' + (s.is_active ? 1 : 0) + '">' + (s.is_active ? 'O\'chirish' : 'Yoqish') + '</button>' +
       '<button class="icon-btn sm flat danger" data-del="' + s.id + '" aria-label="O\'chirish">' + icon('trash', 's') + '</button></div></td></tr>').join('')
       || '<tr><td colspan="5"><div class="empty">' + icon('key') + 'Xodim yo\'q</div></td></tr>') + '</tbody></table></div>';
   $('fNewStaff').onclick = async () => {
-    const v = await fPrompt('Yangi xodim', [{ label: 'Roli', type: 'select', options: [['finance', 'Moliyachi — kirim/chiqim'], ['warehouse', 'Omborchi — xomashyo kirimi']], value: 'finance' }, { label: 'Ism' }, { label: 'Login (lotin harflarda)', placeholder: 'moliya1' }, { label: 'Parol (kamida 6 belgi)', type: 'text' }], 'Yaratish');
+    const v = await fPrompt('Yangi xodim', [{ label: 'Roli', type: 'select', options: [['finance', 'Moliyachi — kirim/chiqim'], ['warehouse', 'Omborchi — xomashyo kirimi']], value: 'finance' }, { label: 'Ism' }, { label: 'Login (lotin harflarda)', placeholder: 'moliya1' }, { label: 'Parol (kamida 6 belgi)', type: 'text' }, { label: 'Oylik maosh, so\'m (ixtiyoriy)', placeholder: '0' }], 'Yaratish');
     if (!v) return;
-    try { await api('/staff', { method: 'POST', body: { role: v[0], name: v[1], username: v[2], password: v[3] } }); toast('Xodim yaratildi', true); renderTab('sellers'); }
+    try { await api('/staff', { method: 'POST', body: { role: v[0], name: v[1], username: v[2], password: v[3], salary_amount: parseFloat(String(v[4] || '').replace(/\s/g, '')) || 0 } }); toast('Xodim yaratildi', true); renderTab('sellers'); }
     catch (e) { toast(e.message); }
   };
   el.onclick = async e => {
+    const em = e.target.closest('[data-emp]');
+    if (em) return openEmployeeLedger(+em.dataset.emp, () => {});
     const pw = e.target.closest('[data-pw]');
     if (pw) {
       const v = await fPrompt('Yangi parol', [{ label: 'Parol (kamida 6 belgi)' }]);

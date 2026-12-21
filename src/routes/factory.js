@@ -549,7 +549,7 @@ router.post('/make', adminOnly, async (req, res, next) => {
 /* ================= Omborchilar (login/parol bilan kiradigan akkauntlar) ================= */
 router.get('/staff', adminOnly, async (req, res, next) => {
   try {
-    const { rows } = await q(`SELECT id, name, username, role, is_active, ${fmtT('created_at')} AS t FROM staff_users ORDER BY id`);
+    const { rows } = await q(`SELECT su.id, su.name, su.username, su.role, su.is_active, ${fmtT('su.created_at')} AS t, (SELECT s.id FROM sellers s WHERE s.staff_id = su.id) AS seller_id FROM staff_users su ORDER BY su.id`);
     res.json({ staff: rows });
   } catch (e) { next(e); }
 });
@@ -565,6 +565,11 @@ router.post('/staff', adminOnly, async (req, res, next) => {
     if (username === String(process.env.ADMIN_USER || 'admin').toLowerCase()) throw new Error('Bu login band');
     const role = req.body.role === 'finance' ? 'finance' : 'warehouse';
     const r = (await q(`INSERT INTO staff_users (name, username, pass_hash, role) VALUES ($1, $2, $3, $4) RETURNING id`, [name, username, hashPin(password), role])).rows[0];
+    const phone = String(req.body.phone || '').replace(/[^\d+]/g, '');
+    const amt = Math.max(0, Math.round(Number(req.body.salary_amount) * 100) / 100 || 0);
+    try { await q(`INSERT INTO sellers (name, phone, pin_hash, pin_view, staff_id, salary_amount, salary_currency, hired_at) VALUES ($1, $2, $3, '', $4, $5, $6, CURRENT_DATE)`,
+      [name, /^\+?\d{7,15}$/.test(phone) ? phone : '', hashPin(require('crypto').randomBytes(24).toString('hex')), r.id, amt, req.body.salary_currency === 'USD' ? 'USD' : 'UZS']); }
+    catch (e2) { await q('DELETE FROM staff_users WHERE id = $1', [r.id]); throw e2; }
     res.json({ id: r.id });
   } catch (e) {
     if (e.code === '23505') return res.status(400).json({ error: 'Bu login band' });
@@ -574,8 +579,8 @@ router.post('/staff', adminOnly, async (req, res, next) => {
 
 router.patch('/staff/:id', adminOnly, async (req, res, next) => {
   try {
-    if (typeof req.body.is_active === 'boolean') await q('UPDATE staff_users SET is_active = $1 WHERE id = $2', [req.body.is_active, req.params.id]);
-    if (req.body.name) await q('UPDATE staff_users SET name = $1 WHERE id = $2', [cleanText(req.body.name, 60), req.params.id]);
+    if (typeof req.body.is_active === 'boolean') { await q('UPDATE staff_users SET is_active = $1 WHERE id = $2', [req.body.is_active, req.params.id]); await q('UPDATE sellers SET is_active = $1 WHERE staff_id = $2', [req.body.is_active, req.params.id]); }
+    if (req.body.name) { await q('UPDATE staff_users SET name = $1 WHERE id = $2', [cleanText(req.body.name, 60), req.params.id]); await q('UPDATE sellers SET name = $1 WHERE staff_id = $2', [cleanText(req.body.name, 60), req.params.id]); }
     if (req.body.password !== undefined) {
       if (String(req.body.password).length < 6) throw new Error('Parol kamida 6 belgi bo\'lsin');
       await q('UPDATE staff_users SET pass_hash = $1 WHERE id = $2', [hashPin(String(req.body.password)), req.params.id]);
@@ -585,7 +590,13 @@ router.patch('/staff/:id', adminOnly, async (req, res, next) => {
 });
 
 router.delete('/staff/:id', adminOnly, async (req, res, next) => {
-  try { await q('DELETE FROM staff_users WHERE id = $1', [req.params.id]); res.json({ ok: true }); } catch (e) { next(e); }
+  try {
+    await q('DELETE FROM staff_users WHERE id = $1', [req.params.id]);
+    // Maosh tarixi bor bo'lsa xodim yozuvi saqlanadi (faqat bloklanadi), bo'lmasa o'chiriladi
+    try { await q('DELETE FROM sellers WHERE staff_id = $1', [req.params.id]); }
+    catch (e2) { await q('UPDATE sellers SET is_active = false WHERE staff_id = $1', [req.params.id]); }
+    res.json({ ok: true });
+  } catch (e) { next(e); }
 });
 
 /* ================= Davomat ================= */

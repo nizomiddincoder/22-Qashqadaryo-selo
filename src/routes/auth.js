@@ -96,11 +96,16 @@ router.post('/staff-link', async (req, res, next) => {
     if (tooMany(req.ip)) throw new Error('Juda ko\'p xato urinish. Keyinroq qayta urining');
     const tk = String((req.body && req.body.token) || '');
     if (!/^[a-f0-9]{20,64}$/i.test(tk)) { recordFail(req.ip); throw new Error('Havola yaroqsiz'); }
-    const s = (await q('SELECT id, name, is_active FROM sellers WHERE tg_token = $1 AND is_system = false', [tk])).rows[0];
+    const s = (await q('SELECT id, name, is_active, staff_id FROM sellers WHERE tg_token = $1 AND is_system = false', [tk])).rows[0];
     if (!s) { recordFail(req.ip); throw new Error('Havola yaroqsiz yoki yangilangan. Rahbaringizdan yangisini so\'rang.'); }
     if (!s.is_active) throw new Error('Hisobingiz bloklangan. Rahbaringizga murojaat qiling.');
     await q('UPDATE sellers SET last_login_at = now() WHERE id = $1', [s.id]);
-    const me = { role: 'seller', id: s.id, name: s.name };
+    let me = { role: 'seller', id: s.id, name: s.name };
+    if (s.staff_id) {
+      const su = (await q('SELECT id, name, role, is_active FROM staff_users WHERE id = $1', [s.staff_id])).rows[0];
+      if (!su || !su.is_active) throw new Error('Hisobingiz bloklangan. Rahbaringizga murojaat qiling.');
+      me = { role: su.role, id: su.id, name: su.name };
+    }
     res.json({ token: await sign(me), me });
   } catch (e) { next(e); }
 });

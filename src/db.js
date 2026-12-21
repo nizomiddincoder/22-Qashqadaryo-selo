@@ -385,6 +385,17 @@ async function initDb() {
   `);
   await q(`ALTER TABLE sellers ADD COLUMN IF NOT EXISTS tg_token TEXT`);
   await q(`ALTER TABLE sellers ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ`);
+  await q(`ALTER TABLE sellers ADD COLUMN IF NOT EXISTS staff_id INTEGER`);
+  await q(`CREATE UNIQUE INDEX IF NOT EXISTS sellers_staff_id_uq ON sellers (staff_id) WHERE staff_id IS NOT NULL`);
+  {
+    // Omborchi/moliyachi ham xodim: maosh, davomat va shaxsiy havola uchun sellers'da yozuvi bo'ladi (PIN bilan kirish yo'q)
+    const bc = require('bcryptjs'), cr = require('crypto');
+    const miss = (await q(`SELECT id, name, is_active FROM staff_users su WHERE NOT EXISTS (SELECT 1 FROM sellers s WHERE s.staff_id = su.id)`)).rows;
+    for (const su of miss) {
+      await q(`INSERT INTO sellers (name, pin_hash, pin_view, is_active, staff_id, hired_at) VALUES ($1, $2, '', $3, $4, CURRENT_DATE)`,
+        [su.name, bc.hashSync(cr.randomBytes(24).toString('hex'), 8), su.is_active, su.id]);
+    }
+  }
   await q(`UPDATE sellers SET tg_token = md5(random()::text || id::text || clock_timestamp()::text) WHERE tg_token IS NULL`);
   await q(`ALTER TABLE sellers ALTER COLUMN tg_token SET DEFAULT md5(random()::text || clock_timestamp()::text)`);
   await q(`ALTER TABLE customers ADD COLUMN IF NOT EXISTS tg_chat_id TEXT`);
