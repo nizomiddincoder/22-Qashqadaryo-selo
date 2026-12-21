@@ -1298,7 +1298,7 @@ async function renderAdmin(tab) {
 }
 // Yon menyu tartibi: Boshqaruv, Leadlar, Sotuv, Savdolar, Xomashyo, Mahsulotlar, qolganlari o'z tartibida. Sozlamalar — pastda (kun/tun tugmasi oldida)
 function navTabs() {
-  if (ME && ME.role === 'finance') return [['fin', 'Hisobot', 'wallet', '#22C55E'], ['pos', 'Sotuv', 'cart', '#FBBF24']];
+  if (ME && (ME.role === 'finance' || ME.role === 'warehouse')) return [['wh', 'Ombor', 'database', '#0EA5E9'], ['pos', 'Sotuv', 'cart', '#FBBF24'], ['fin', 'Hisobot', 'wallet', '#22C55E']];
   const first = ['dash', 'leads', 'pos', 'expenses', 'sales', 'warehouse', 'materials', 'products'];
   const rest = ADMIN_TABS.filter(t => !first.includes(t[0]) && t[0] !== 'settings');
   return first.map(k => ADMIN_TABS.find(t => t[0] === k)).filter(Boolean).concat(rest);
@@ -1368,6 +1368,7 @@ async function renderTab(tab) {
   if (tab !== 'pos' && tab !== 'customers') document.onkeydown = null;
   try {
     if (tab === 'fin' && typeof fFinPage === 'function') await fFinPage(el);
+    else if (tab === 'wh' && typeof fWhPage === 'function') await fWhPage(el);
     else if (tab === 'dash') { await renderDash(el); if (typeof fDashExtra === 'function') await fDashExtra(el); }
     else if (typeof FTABS !== 'undefined' && FTABS[tab]) await FTABS[tab](el);
     else if (tab === 'pos') await renderPos(el);
@@ -2916,14 +2917,22 @@ async function boot() {
     const d = await api('/auth/me');
     ME = d.me;
     if (ME.role === 'seller') { await renderEmployee(); if (typeof fEmpExtra === 'function') fEmpExtra(); }
-    else if (ME.role === 'warehouse') fWarehouse();
-    else if (ME.role === 'finance') { ADMIN_TAB = 'fin'; renderAdmin('fin'); }
+    else if (ME.role === 'warehouse' || ME.role === 'finance') { ADMIN_TAB = 'wh'; renderAdmin('wh'); }
     else if (ME.role === 'customer') fCustomer();
     else if (ME.role === 'dealer') fDealer();
     else renderAdmin();
-    if (window.PENDING_DO && (ME.role === 'admin' || ME.role === 'finance') && typeof quickFin === 'function') {
+    if (window.PENDING_DO) {
       const w = window.PENDING_DO; window.PENDING_DO = null; history.replaceState({}, '', location.pathname);
-      setTimeout(() => quickFin(w), 600);
+      setTimeout(() => {
+        const wh = ME.role === 'warehouse' || ME.role === 'finance';
+        if (w === 'receipt' && typeof fReceiptForm === 'function') {
+          if (ME.role === 'admin') { goTab('warehouse'); fReceiptForm({ admin: true, onDone: () => renderTab('warehouse') }); }
+          else if (wh) fReceiptForm({ admin: false, onDone: () => renderTab('wh') });
+        } else if (w === 'prod' && typeof fProdForm === 'function') {
+          if (ME.role === 'admin') { goTab('warehouse'); fProdForm(() => renderTab('warehouse')); }
+          else if (wh) fProdForm(() => renderTab('wh'));
+        } else if (ME.role === 'admin' && typeof quickFin === 'function') quickFin(w);
+      }, 600);
     }
   } catch (e) {
     // 401 bo'lsa renderLogin allaqachon chaqirilgan. Boshqa xato (masalan, baza ulanmagan) — bo'sh ekran o'rniga xabar

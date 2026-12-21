@@ -11,7 +11,7 @@ const { buildQrPdf } = require('../qrpdf');
 const { overheadRate } = require('../overhead');
 
 const adminOnly = middleware('admin');
-const adminOrWh = middleware(['admin', 'warehouse']);
+const adminOrWh = middleware(['admin', 'warehouse', 'finance']); // moliyachi ham omborchi kabi ombor kirimini yozadi
 const adminOrFin = middleware(['admin', 'finance']);
 const customerOnly = middleware('customer');
 const dealerOnly = middleware('dealer');
@@ -222,8 +222,10 @@ router.post('/dealers/:id/payments', adminOnly, async (req, res, next) => {
 router.get('/receipts', adminOrWh, async (req, res, next) => {
   try {
     const isAdmin = req.user.role === 'admin';
-    const where = req.query.status === 'pricing' ? `WHERE r.status = 'pricing'` : '';
-    res.json({ receipts: await loadReceipts(where, [], isAdmin) });
+    const conds = [], params = [];
+    if (req.query.status === 'pricing') conds.push(`r.status = 'pricing'`);
+    if (!isAdmin) { params.push(req.user.name, req.user.role); conds.push(`r.by_name = $1 AND r.by_role = $2`); } // xodim faqat o'zi yozganini ko'radi
+    res.json({ receipts: await loadReceipts(conds.length ? 'WHERE ' + conds.join(' AND ') : '', params, isAdmin) });
   } catch (e) { next(e); }
 });
 
@@ -356,10 +358,10 @@ router.get('/production', adminOrWh, async (req, res, next) => {
       SELECT b.id, b.qty, b.note, b.by_name, ${fmtT('b.created_at')} AS t, p.name AS product,
         (SELECT json_agg(json_build_object('name', m.name, 'unit', m.unit, 'qty', u.qty, 'price', m.price_uzs) ORDER BY m.name)
          FROM material_usage u JOIN materials m ON m.id = u.material_id WHERE u.batch_id = b.id) AS items
-      FROM production_batches b JOIN products p ON p.id = b.product_id ORDER BY b.id DESC LIMIT 100`);
+      FROM production_batches b JOIN products p ON p.id = b.product_id ${isAdmin ? '' : 'WHERE b.by_name = $1 AND b.by_role = $2'} ORDER BY b.id DESC LIMIT 100`, isAdmin ? [] : [req.user.name || req.user.role, req.user.role]);
     const writeoffs = (await q(`
       SELECT u.id, u.qty, u.note, u.by_name, ${fmtT('u.created_at')} AS t, m.name, m.unit
-      FROM material_usage u JOIN materials m ON m.id = u.material_id WHERE u.kind = 'writeoff' ORDER BY u.id DESC LIMIT 50`)).rows;
+      FROM material_usage u JOIN materials m ON m.id = u.material_id WHERE u.kind = 'writeoff' ${isAdmin ? '' : 'AND u.by_name = $1'} ORDER BY u.id DESC LIMIT 50`, isAdmin ? [] : [req.user.name || req.user.role])).rows;
     res.json({
       batches: rows.map(r => {
         const items = (r.items || []).map(i => ({ name: i.name, unit: i.unit, qty: num(i.qty),
@@ -797,21 +799,21 @@ router.get('/me/attendance', sellerOnly, async (req, res, next) => {
 });
 
 /* ================= Moliyachi: faqat o'zi kiritgan kirim, chiqim va sotuvlar hisoboti ================= */
-router.get('/finance/mine', middleware('finance'), async (req, res, next) => {
+router.get('/finance/mine', middleware(['finance', 'warehouse']), async (req, res, next) => {
   try {
     const period = ['today', 'month', 'all'].includes(req.query.period) ? req.query.period : 'month';
     const me = req.user.id;
     const d = col => period === 'today' ? `AND ${col} = ${TODAY}` : period === 'month' ? `AND ${col} >= ${MONTH_START}::date` : '';
     const dt = col => period === 'today' ? `AND (${col} AT TIME ZONE '${TZ}')::date = ${TODAY}` : period === 'month' ? `AND (${col} AT TIME ZONE '${TZ}') >= ${MONTH_START}` : '';
-    const inc = (await q(`SELECT id, category, amount_uzs, note, to_char(received_on, 'DD.MM.YYYY') AS t FROM incomes WHERE fin_id = $1 ${d('received_on')} ORDER BY received_on DESC, id DESC LIMIT 300`, [me])).rows;
-    const exp = (await q(`SELECT id, category, amount_uzs, note, to_char(spent_on, 'DD.MM.YYYY') AS t FROM expenses WHERE fin_id = $1 ${d('spent_on')} ORDER BY spent_on DESC, id DESC LIMIT 300`, [me])).rows;
+    const nm = req.user.name || req.user.role, rl = req.user.role;
+    const rcAll = await loadReceipts(`WHERE r.by_name = $1 AND r.by_role = $2 ${dt('r.created_at')}`, [req.user.name, rl], false);
+    const prod = (await q(`SELECT b.id, b.qty, p.name AS product, ${fmtT('b.created_at')} AS t FROM production_batches b JOIN products p ON p.id = b.product_id WHERE b.by_name = $1 AND b.by_role = $2 ${dt('b.created_at')} ORDER BY b.id DESC LIMIT 300`, [nm, rl])).rows;
     const sal = (await q(`SELECT v.id, v.customer_name, v.total_uzs, v.payment_method, v.is_cancelled, ${fmtT('v.created_at')} AS t FROM sales v WHERE v.fin_id = $1 ${dt('v.created_at')} ORDER BY v.id DESC LIMIT 300`, [me])).rows;
-    const sum = a => a.reduce((s, r) => s + num(r.amount_uzs), 0);
     const live = sal.filter(s => !s.is_cancelled);
     res.json({ period,
-      income_total: sum(inc), expense_total: sum(exp), sales_total: live.reduce((s, r) => s + num(r.total_uzs), 0), sales_count: live.length,
-      incomes: inc.map(r => ({ id: r.id, category: r.category, amount: num(r.amount_uzs), note: r.note || '', t: r.t })),
-      expenses: exp.map(r => ({ id: r.id, category: r.category, amount: num(r.amount_uzs), note: r.note || '', t: r.t })),
+      sales_total: live.reduce((s, r) => s + num(r.total_uzs), 0), sales_count: live.length,
+      receipts: rcAll.map(r => ({ id: r.id, dealer: r.dealer_name, t: r.t, items: r.items.map(i => ({ name: i.name, unit: i.unit, qty: i.qty })) })),
+      batches: prod.map(b => ({ id: b.id, product: b.product, qty: num(b.qty), t: b.t })),
       sales: sal.map(r => ({ id: r.id, customer: r.customer_name, total: num(r.total_uzs), method: r.payment_method, cancelled: r.is_cancelled, t: r.t })) });
   } catch (e) { next(e); }
 });

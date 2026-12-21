@@ -5,7 +5,7 @@ const { middleware, hashPin, checkPin } = require('../auth');
 const { createCustomer, searchSql } = require('../customers');
 
 const anyAuth = middleware();
-const finAuth = middleware(['admin', 'seller', 'finance']);
+const finAuth = middleware(['admin', 'seller', 'finance', 'warehouse']);
 const adminOnly = middleware('admin');
 const TZ = 'Asia/Tashkent';
 const TODAY = `(now() AT TIME ZONE '${TZ}')::date`;

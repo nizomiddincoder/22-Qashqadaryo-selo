@@ -159,13 +159,18 @@ function empKb() {
 const sendEmpKeyboard = chatId => tg('sendMessage', { chat_id: chatId, text: 'Menyu 👇\nIshga kelganda va ketganda «📷 Davomat» tugmasini bosib, ish joyidagi QR kodni skanerlang.', reply_markup: empKb() });
 
 const empByChat = async chatId => (await q('SELECT id, name, is_active FROM sellers WHERE tg_chat_id = $1 AND is_system = false', [String(chatId)])).rows[0];
+// Omborchi/moliyachi ham xodim: botdan o'z rolidagi sahifa ochiladi
+async function empSign(e) {
+  const su = (await q('SELECT su.id, su.name, su.role FROM sellers s JOIN staff_users su ON su.id = s.staff_id WHERE s.id = $1 AND su.is_active = true', [e.id])).rows[0];
+  return su ? sign({ role: su.role, id: su.id, name: su.name }) : sign({ role: 'seller', id: e.id, name: e.name });
+}
 const NOT_EMP = '❌ Siz xodim sifatida ulanmagansiz. Rahbaringiz bergan xodim havolasini bosing.';
 
 async function empCabinet(m) {
   const e = await empByChat(m.chat.id);
   if (!e) return tg('sendMessage', { chat_id: m.chat.id, text: NOT_EMP });
   return sendPortal(m.chat.id, `${e.name}, kabinetingizni ochish uchun tugmani bosing 👇\nKelgan kunlaringiz, oylik, avans va barcha amaliyotlar shu yerda.`,
-    await sign({ role: 'seller', id: e.id, name: e.name }), '💼 Mening kabinetim');
+    await empSign(e), '💼 Mening kabinetim');
 }
 
 async function empMoney(m) {
@@ -237,7 +242,7 @@ async function handleStart(m, payload) {
     await q('UPDATE sellers SET tg_chat_id = $1 WHERE id = $2', [String(chatId), s.id]);
     return sendPortal(chatId,
       `✅ ${s.name}, siz xodim sifatida ulandingiz!\n\nIshga kelganda va ketganda ish joyidagi QR kodni skanerlang (telefon kamerasi yoki pastdagi «📷 Davomat» tugmasi) — davomatingiz belgilanadi.`,
-      await sign({ role: 'seller', id: s.id, name: s.name }), '💼 Mening oyligim').then(() => sendEmpKeyboard(chatId));
+      await empSign(s), '💼 Mening oyligim').then(() => sendEmpKeyboard(chatId));
   }
 
   // Diler havolasi: d_<token>
@@ -280,7 +285,7 @@ async function handleStart(m, payload) {
   const emp = (await q('SELECT id, name FROM sellers WHERE tg_chat_id = $1 AND is_system = false', [String(chatId)])).rows[0];
   if (emp) {
     return sendPortal(chatId, `Assalomu alaykum, ${emp.name}! Oyligingizni ko'rish uchun tugmani bosing 👇`,
-      await sign({ role: 'seller', id: emp.id, name: emp.name }), '💼 Mening oyligim').then(() => sendEmpKeyboard(chatId));
+      await empSign(emp), '💼 Mening oyligim').then(() => sendEmpKeyboard(chatId));
   }
   const dl = (await q('SELECT id, name FROM dealers WHERE tg_chat_id = $1 AND is_deleted = false', [String(chatId)])).rows[0];
   if (dl) {
@@ -426,7 +431,7 @@ async function sendAdminPanel(m) {
   return tg('sendMessage', { chat_id: chatId, text: 'Assalomu alaykum! 👑 Admin panelga kirish uchun tugmani bosing — login va parol so\'ralmaydi.',
     reply_markup: { inline_keyboard: [
       [{ text: '👑 Admin panelni ochish', web_app: { url: base + '/' } }],
-      [{ text: '💰 Kirim', web_app: { url: base + '/?do=income' } }, { text: '💸 Chiqim', web_app: { url: base + '/?do=expense' } }]] } });
+      [{ text: '📦 Xomashyo kirimi', web_app: { url: base + '/?do=receipt' } }, { text: '🏭 Mahsulot tayyorlash', web_app: { url: base + '/?do=prod' } }]] } });
 }
 
 async function handleMessage(m) {

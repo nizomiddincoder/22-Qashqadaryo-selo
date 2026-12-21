@@ -6,7 +6,8 @@ const { notifySale, notifyCancel, notifyCustomerSale } = require('../bot');
 const { cleanName, cleanPhone, getOrCreateForSale } = require('../customers');
 
 const anyAuth = middleware();
-const finAuth = middleware(['admin', 'seller', 'finance']);
+const finAuth = middleware(['admin', 'seller', 'finance', 'warehouse']);
+const isStaffRole = r => r === 'finance' || r === 'warehouse';
 const adminOnly = middleware('admin');
 const TZ = 'Asia/Tashkent';
 
@@ -75,7 +76,7 @@ router.post('/', finAuth, async (req, res, next) => {
     // Sotuvchi o'z nomidan sotadi. Admin (POS panel) tanlangan sotuvchi nomidan yoki "Admin" nomidan sotadi.
     let sellerId = req.user.id;
     let finId = null;
-    if (req.user.role === 'finance') { sellerId = await adminSellerId(); finId = req.user.id; }
+    if (isStaffRole(req.user.role)) { sellerId = await adminSellerId(); finId = req.user.id; }
     else if (req.user.role === 'admin') {
       const pick = parseInt(req.body.seller_id, 10);
       if (pick > 0) {
@@ -200,7 +201,7 @@ router.get('/', finAuth, async (req, res, next) => {
     if (req.user.role === 'seller') {
       params.push(req.user.id);
       sellerFilter = ` AND v.seller_id = $${params.length}`;
-    } else if (req.user.role === 'finance') {
+    } else if (isStaffRole(req.user.role)) {
       params.push(req.user.id);
       sellerFilter = ` AND v.fin_id = $${params.length}`;
     } else if (req.query.seller_id) {
@@ -261,7 +262,7 @@ router.get('/my-stats', middleware('seller'), async (req, res, next) => {
 
 router.get('/:id/receipt', finAuth, async (req, res, next) => {
   try {
-    if (req.user.role === 'finance') {
+    if (isStaffRole(req.user.role)) {
       const o = (await q('SELECT 1 FROM sales WHERE id = $1 AND fin_id = $2', [req.params.id, req.user.id])).rows[0];
       if (!o) throw new Error('Ruxsat yo\'q');
     }
@@ -276,7 +277,7 @@ router.get('/:id/detail', finAuth, async (req, res, next) => {
       FROM sales s JOIN sellers sel ON sel.id = s.seller_id LEFT JOIN customers c ON c.id = s.customer_id WHERE s.id = $1`, [req.params.id])).rows[0];
     if (!s) throw new Error('Savdo topilmadi');
     if (req.user.role === 'seller' && s.seller_id !== req.user.id) throw new Error('Ruxsat yo\'q');
-    if (req.user.role === 'finance' && s.fin_id !== req.user.id) throw new Error('Ruxsat yo\'q');
+    if (isStaffRole(req.user.role) && s.fin_id !== req.user.id) throw new Error('Ruxsat yo\'q');
     const fmtT = d => d ? new Date(d).toLocaleString('sv-SE', { timeZone: TZ }).replace('T', ' ').slice(0, 16) : null;
     const items = (await q('SELECT id, product_name, qty, orig_qty, price_uzs, line_total_uzs FROM sale_items WHERE sale_id = $1 ORDER BY id', [s.id])).rows;
     const rets = (await q('SELECT product_name, qty, amount_uzs, by_name, reason, created_at FROM sale_returns WHERE sale_id = $1 ORDER BY id', [s.id])).rows;

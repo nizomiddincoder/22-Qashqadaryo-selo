@@ -204,36 +204,36 @@ async function fIncAdd() {
    MOLIYACHI: faqat o'zi kiritgan kirim, chiqim va sotuvlar hisoboti
    ========================================================== */
 let F_MINE = 'month';
+/* Omborchi / moliyachi: ombor sahifasi (faqat kirim) */
+async function fWhPage(el) {
+  const [d, mats] = await Promise.all([api('/receipts'), api('/materials')]);
+  el.innerHTML = pageHead('Ombor', esc(ME.name), '') +
+    '<a class="btn big soft" href="/davomat?scan=1" style="width:100%;margin-bottom:10px;text-decoration:none;justify-content:center">' + icon('clock', 's') + 'Davomat — keldim / ketdim (QR skaner)</a>' +
+    '<div class="fin-acts" style="margin-bottom:14px"><button class="fin-act in" id="whNew">' + icon('plus') + '<span>Xomashyo kirimi</span></button><button class="fin-act in" id="whProd" style="background:linear-gradient(135deg,#0EA5E9,#2563EB)">' + icon('plus') + '<span>Mahsulot kirimi</span></button></div>' +
+    '<div class="panel"><div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('database') + '</span><div class="p-title">Ombordagi xomashyo</div></div></div>' +
+    (mats.materials.map(m => '<div class="li-row"><b>' + esc(m.name) + '</b><b class="num">' + fq(m.stock) + ' ' + esc(m.unit) + '</b></div>').join('') || '<div class="empty">Hali xomashyo yo\'q</div>') + '</div>';
+  $('whNew').onclick = () => fReceiptForm({ admin: false, onDone: () => renderTab('wh') });
+  $('whProd').onclick = () => fProdForm(() => renderTab('wh'));
+}
+/* Omborchi / moliyachi: faqat o'zi qilgan amaliyotlar hisoboti */
 async function fFinPage(el) {
   let d;
   try { d = await api('/finance/mine?period=' + F_MINE); } catch (e) { el.innerHTML = '<div class="panel empty">' + esc(e.message) + '</div>'; return; }
   const lbl = { today: 'Bugun', month: 'Shu oy', all: 'Hammasi' };
-  const li = (x, kind) => '<div class="li-row"><div><b>' + esc(x.category) + '</b><div class="sub muted">' + x.t + (x.note ? ' · ' + esc(x.note) : '') + '</div></div>' +
-    '<div style="display:flex;align-items:center;gap:8px"><b class="num" style="color:' + (kind === 'inc' ? 'var(--success-strong)' : 'var(--danger-strong)') + '">' + (kind === 'inc' ? '+ ' : '− ') + fmt(x.amount) + '</b>' +
-    '<button class="icon-btn sm flat danger" data-' + kind + '="' + x.id + '" aria-label="O\'chirish">' + icon('trash', 's') + '</button></div></div>';
   const sl = s => '<div class="li-row"><div><b>#' + String(s.id).padStart(6, '0') + '</b> · ' + esc(s.customer) + '<div class="sub muted">' + s.t + ' · ' + (PAY_UZ[s.method] || s.method) + (s.cancelled ? ' · bekor qilingan' : '') + '</div></div>' +
     '<b class="num"' + (s.cancelled ? ' style="text-decoration:line-through;opacity:.6"' : '') + '>' + fmt(s.total) + '</b></div>';
-  const panel = (title, total, color, inner) => '<div class="panel"><div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('wallet') + '</span><div class="p-title">' + title + '</div></div><b class="num" style="color:' + color + '">' + fmt(total) + '</b></div>' + inner + '</div>';
-  el.innerHTML = pageHead('Mening hisobotim', 'Faqat siz kiritgan kirim, chiqim va sotuvlar',
+  const panel = (title, right, inner) => '<div class="panel"><div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('wallet') + '</span><div class="p-title">' + title + '</div></div><b class="num">' + right + '</b></div>' + inner + '</div>';
+  el.innerHTML = pageHead('Mening hisobotim', 'Faqat siz qilgan amaliyotlar',
     '<div class="seg" id="mSeg">' + Object.keys(lbl).map(k => '<button data-p="' + k + '" class="' + (k === F_MINE ? 'on' : '') + '">' + lbl[k] + '</button>').join('') + '</div>') +
-    '<div class="fin-acts" style="margin-bottom:14px"><button class="fin-act in" id="mAddInc">' + icon('plus') + '<span>Kirim</span></button><button class="fin-act out" id="mAddExp">' + icon('minus') + '<span>Chiqim</span></button></div>' +
     '<div class="stat-cards" style="margin-bottom:14px">' +
-    '<div class="scard"><div class="sc-l">Kiritgan kirimlar</div><div class="sc-v num" style="color:var(--success-strong)">' + fmt(d.income_total) + '</div><div class="sc-s">' + d.incomes.length + ' ta yozuv</div></div>' +
-    '<div class="scard"><div class="sc-l">Kiritgan chiqimlar</div><div class="sc-v num" style="color:var(--danger-strong)">' + fmt(d.expense_total) + '</div><div class="sc-s">' + d.expenses.length + ' ta yozuv</div></div>' +
+    '<div class="scard"><div class="sc-l">Xomashyo kirimlari</div><div class="sc-v num">' + d.receipts.length + '</div><div class="sc-s">ta kirim</div></div>' +
+    '<div class="scard"><div class="sc-l">Mahsulot kirimlari</div><div class="sc-v num">' + d.batches.length + '</div><div class="sc-s">ta kirim</div></div>' +
     '<div class="scard"><div class="sc-l">Yozgan sotuvlari</div><div class="sc-v num">' + fmt(d.sales_total) + '</div><div class="sc-s">' + d.sales_count + ' ta savdo</div></div></div>' +
     '<div class="wh-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;align-items:stretch">' +
-    panel('Kirimlar', d.income_total, 'var(--success-strong)', d.incomes.map(x => li(x, 'inc')).join('') || '<div class="empty">Kirim yozilmagan</div>') +
-    panel('Chiqimlar', d.expense_total, 'var(--danger-strong)', d.expenses.map(x => li(x, 'exp')).join('') || '<div class="empty">Chiqim yozilmagan</div>') +
-    panel('Sotuvlar', d.sales_total, 'var(--text-primary)', d.sales.map(sl).join('') || '<div class="empty">Sotuv yozilmagan</div>') + '</div>';
-  $('mAddInc').onclick = async () => { if (await fIncAdd()) fFinPage(el); };
-  $('mAddExp').onclick = async () => { if (await fExpAdd()) fFinPage(el); };
+    panel('Xomashyo kirimlari', d.receipts.length + ' ta', d.receipts.map(r => '<div class="li-row"><div><b>#' + r.id + ' · ' + esc(r.dealer) + '</b><div class="sub muted">' + r.t + ' · ' + r.items.map(i => esc(i.name) + ' ' + fq(i.qty) + ' ' + esc(i.unit)).join(', ') + '</div></div></div>').join('') || '<div class="empty">Kirim yozilmagan</div>') +
+    panel('Mahsulot kirimlari', d.batches.length + ' ta', d.batches.map(b => '<div class="li-row"><div><b>#' + b.id + ' · ' + esc(b.product) + '</b><div class="sub muted">' + b.t + '</div></div><b class="num">' + fq(b.qty) + '</b></div>').join('') || '<div class="empty">Kirim yozilmagan</div>') +
+    panel('Sotuvlar', fmt(d.sales_total), d.sales.map(sl).join('') || '<div class="empty">Sotuv yozilmagan</div>') + '</div>';
   $('mSeg').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { F_MINE = b.dataset.p; fFinPage(el); } };
-  el.onclick = async e => {
-    const di = e.target.closest('[data-inc]'), de = e.target.closest('[data-exp]');
-    if (!di && !de) return;
-    if (!(await askModal(di ? 'Kirim o\'chirilsinmi?' : 'Chiqim o\'chirilsinmi?', { okText: 'O\'chirish', danger: true }))) return;
-    try { await api(di ? '/incomes/' + di.dataset.inc : '/expenses/' + de.dataset.exp, { method: 'DELETE' }); fFinPage(el); } catch (err) { toast(err.message); }
-  };
 }
 
 FTABS.expenses = async function (el) {
@@ -811,7 +811,7 @@ async function fProductForm(p) {
    ========================================================== */
 FTABS.staff = async function (el) {
   const d = await api('/staff');
-  el.innerHTML = pageHead('Omborchi va moliyachilar', 'Omborchi xomashyo kirimini yozadi (narxni ko\'rmaydi). Moliyachi barcha kirim-chiqimni ko\'radi va o\'zi kirim/chiqim yozadi',
+  el.innerHTML = pageHead('Omborchi va moliyachilar', 'Omborchi va moliyachi xomashyo kirimini yozadi va mahsulot tayyorlaydi (narxni ko\'rmaydi). Ikkalasi ham oylik oladi',
     '<button class="btn" id="fNewStaff">' + icon('plus', 's') + 'Xodim qo\'shish</button>') +
     '<div class="table-wrap"><table class="table"><thead><tr><th>Ism</th><th>Roli</th><th>Login</th><th>Holati</th><th></th></tr></thead><tbody>' +
     (d.staff.map(s => '<tr><td><b>' + esc(s.name) + '</b></td><td>' + (s.role === 'finance' ? '<span class="badge b-info nodot">Moliyachi</span>' : '<span class="badge b-neu nodot">Omborchi</span>') + '</td><td>' + esc(s.username) + '</td>' +
@@ -821,7 +821,7 @@ FTABS.staff = async function (el) {
       '<button class="icon-btn sm flat danger" data-del="' + s.id + '" aria-label="O\'chirish">' + icon('trash', 's') + '</button></div></td></tr>').join('')
       || '<tr><td colspan="5"><div class="empty">' + icon('key') + 'Xodim yo\'q</div></td></tr>') + '</tbody></table></div>';
   $('fNewStaff').onclick = async () => {
-    const v = await fPrompt('Yangi xodim', [{ label: 'Roli', type: 'select', options: [['finance', 'Moliyachi — kirim/chiqim'], ['warehouse', 'Omborchi — xomashyo kirimi']], value: 'finance' }, { label: 'Ism' }, { label: 'Login (lotin harflarda)', placeholder: 'moliya1' }, { label: 'Parol (kamida 6 belgi)', type: 'text' }, { label: 'Oylik maosh, so\'m (ixtiyoriy)', placeholder: '0' }], 'Yaratish');
+    const v = await fPrompt('Yangi xodim', [{ label: 'Roli', type: 'select', options: [['finance', 'Moliyachi — xomashyo/mahsulot kirimi'], ['warehouse', 'Omborchi — xomashyo kirimi']], value: 'finance' }, { label: 'Ism' }, { label: 'Login (lotin harflarda)', placeholder: 'moliya1' }, { label: 'Parol (kamida 6 belgi)', type: 'text' }, { label: 'Oylik maosh, so\'m (ixtiyoriy)', placeholder: '0' }], 'Yaratish');
     if (!v) return;
     try { await api('/staff', { method: 'POST', body: { role: v[0], name: v[1], username: v[2], password: v[3], salary_amount: parseFloat(String(v[4] || '').replace(/\s/g, '')) || 0 } }); toast('Xodim yaratildi', true); renderTab('sellers'); }
     catch (e) { toast(e.message); }
@@ -946,8 +946,9 @@ async function fWarehouse() {
     '<div class="tb-right"><button class="icon-btn" id="btnRefresh" aria-label="Yangilash">' + icon('refresh') + '</button>' + scriptBtnHtml() + themeBtnHtml() +
     '<button class="icon-btn danger" id="btnLogout" aria-label="Chiqish">' + icon('logout') + '</button></div></header>' +
     '<div class="wrap" id="whWrap">' +
+    '<a class="btn big soft" href="/davomat?scan=1" style="width:100%;margin-bottom:10px;text-decoration:none;justify-content:center">' + icon('clock', 's') + 'Davomat — keldim / ketdim (QR skaner)</a>' +
     '<button class="btn big" id="whNew" style="width:100%;margin-bottom:10px">' + icon('plus', 's') + 'Xomashyo kirim qilish</button>' +
-    '<button class="btn big ghost" id="whProd" style="width:100%;margin-bottom:14px">' + icon('sparkle', 's') + 'Mahsulot tayyorlash (xomashyo sarfi)</button>' +
+    '<button class="btn big ghost" id="whProd" style="width:100%;margin-bottom:14px">' + icon('sparkle', 's') + 'Mahsulot kirim qilish</button>' +
     '<div class="panel"><div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('database') + '</span><div class="p-title">Ombordagi xomashyo</div></div></div>' +
     (mats.map(m => '<div class="li-row"><b>' + esc(m.name) + '</b><b class="num">' + fq(m.stock) + ' ' + esc(m.unit) + '</b></div>').join('') || '<div class="empty">Hali xomashyo yo\'q</div>') + '</div>' +
     '<div class="panel" style="margin-top:12px"><div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('history') + '</span><div class="p-title">So\'nggi kirimlar</div></div></div>' +
