@@ -1277,3 +1277,57 @@ th.att-c.now { color: var(--primary); }
 .wh-grid > .panel { margin: 0 !important; }
 .pf-sum { align-items: stretch !important; }
 .pf-sum .scard { display: flex; flex-direction: column; min-height: 118px; }
+
+/* ===== Kirim / Chiqim katta tugmalari ===== */
+.fin-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.fin-ttl { display: flex; align-items: center; gap: 10px; }
+.fin-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fin-act { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border-radius: 14px; border: 0; color: #fff; font: 700 16px var(--font-display); cursor: pointer; transition: transform .1s, filter .15s; }
+.fin-act:active { transform: scale(.97); }
+.fin-act:hover { filter: brightness(1.07); }
+.fin-act .ic { width: 20px; height: 20px; }
+.fin-act.in { background: linear-gradient(135deg, #16A34A, #22C55E); box-shadow: 0 4px 14px rgba(34, 197, 94, .3); }
+.fin-act.out { background: linear-gradient(135deg, #DC2626, #F43F5E); box-shadow: 0 4px 14px rgba(244, 63, 94, .3); }
+
+/* ===== Telefon: pastki menyu (4 ta asosiy + Yana) ===== */
+.mob-nav, .more-sheet { display: none; }
+@media (max-width: 768px) {
+  .side-nav { display: none !important; }
+  .mob-nav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; background: var(--bg-surface); border-top: 1px solid var(--border); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); gap: 4px; box-shadow: 0 -6px 20px rgba(2, 6, 23, .12); }
+  .mob-nav button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; border-radius: 12px; color: var(--text-secondary); font-size: 11.5px; font-weight: 600; background: none; border: 0; }
+  .mob-nav button.on { background: var(--brand-soft); color: var(--primary); }
+  .mn-ic { width: 30px; height: 30px; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--c, #64748B) 16%, transparent); color: var(--c, #64748B); }
+  .mn-ic .ic { width: 18px; height: 18px; }
+  .mn-tx { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .more-sheet { position: fixed; inset: 0; z-index: 70; }
+  .more-sheet:not([hidden]) { display: block; }
+  .ms-back { position: absolute; inset: 0; background: rgba(2, 6, 23, .55); }
+  .ms-box { position: absolute; left: 0; right: 0; bottom: 0; background: var(--bg-surface); border-radius: 22px 22px 0 0; padding: 14px 14px calc(18px + env(safe-area-inset-bottom)); max-height: 80vh; overflow-y: auto; animation: up .18s var(--ease); }
+  .ms-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; font-size: 17px; }
+  .ms-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .ms-grid button { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px; border-radius: 16px; background: var(--bg-secondary); border: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--text-primary); text-align: center; }
+  .ms-grid button.on { border-color: var(--primary); background: var(--brand-soft); }
+  .ms-grid .mn-ic { width: 40px; height: 40px; border-radius: 12px; }
+  .ms-grid .mn-ic .ic { width: 22px; height: 22px; }
+  .adm { padding-bottom: 84px; }
+  .fin-act { min-height: 52px; font-size: 17px; }
+}
+
+@media (max-width: 768px) { .more-sheet { z-index: 500; } }
+
+.emp-link { border: 1px solid var(--border); border-radius: 14px; padding: 12px; margin: 10px 0; background: var(--bg-secondary); }
+.emp-link.new { border-color: rgba(245, 158, 11, .5); background: rgba(245, 158, 11, .08); }
+.el-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.el-top b { display: inline-flex; align-items: center; gap: 6px; }
+.emp-link .inv-box code { word-break: break-all; font-size: 12px; }
+
+/* Kompyuter: sarlavha | Kirim Chiqim (rangli) | davr — bitta qatorda; telefonda tugmalar pastda to'liq enida */
+.fin-head .fin-ttl { flex: 1 1 auto; }
+.fin-head .fin-acts { flex: 0 0 auto; grid-template-columns: repeat(2, 150px); }
+.fin-head .fin-act { min-height: 42px; font-size: 15px; border-radius: 12px; }
+@media (max-width: 768px) {
+  .fin-head .fin-ttl { order: 1; }
+  .fin-head .seg { order: 2; }
+  .fin-head .fin-acts { order: 3; flex: 1 1 100%; grid-template-columns: 1fr 1fr; }
+  .fin-head .fin-act { min-height: 52px; font-size: 17px; }
+}

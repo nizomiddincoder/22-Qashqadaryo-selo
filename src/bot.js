@@ -424,7 +424,9 @@ async function sendAdminPanel(m) {
   if (!/^https:/.test(base)) return tg('sendMessage', { chat_id: chatId, text: '👑 Siz egasi sifatida taniddingiz.\n\n⚠️ Railway\'da APP_URL (https://...) o\'rnatilmagan — admin panel tugmasi shundan keyin chiqadi.' });
   tg('setChatMenuButton', { chat_id: chatId, menu_button: { type: 'web_app', text: '👑 Admin panel', web_app: { url: base + '/' } } }).catch(() => {});
   return tg('sendMessage', { chat_id: chatId, text: 'Assalomu alaykum! 👑 Admin panelga kirish uchun tugmani bosing — login va parol so\'ralmaydi.',
-    reply_markup: { inline_keyboard: [[{ text: '👑 Admin panelni ochish', web_app: { url: base + '/' } }]] } });
+    reply_markup: { inline_keyboard: [
+      [{ text: '👑 Admin panelni ochish', web_app: { url: base + '/' } }],
+      [{ text: '💰 Kirim', web_app: { url: base + '/?do=income' } }, { text: '💸 Chiqim', web_app: { url: base + '/?do=expense' } }]] } });
 }
 
 async function handleMessage(m) {

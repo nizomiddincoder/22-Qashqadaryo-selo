@@ -137,7 +137,7 @@ router.post('/sellers/:id/salary', adminOnly, async (req, res, next) => {
 // Xodim moliyaviy tarixi + balans (admin ko'rinishi)
 router.get('/sellers/:id/ledger', adminOnly, async (req, res, next) => {
   try {
-    const s = (await q(`SELECT id, name, phone, salary_amount, salary_currency, is_active, pin_view, to_char(hired_at,'YYYY-MM-DD') AS hired_at FROM sellers WHERE id = $1 AND is_system = false`, [req.params.id])).rows[0];
+    const s = (await q(`SELECT id, name, phone, salary_amount, salary_currency, is_active, pin_view, tg_token, tg_chat_id IS NOT NULL AS tg_linked, last_login_at, to_char(hired_at,'YYYY-MM-DD') AS hired_at FROM sellers WHERE id = $1 AND is_system = false`, [req.params.id])).rows[0];
     if (!s) throw new Error('Xodim topilmadi');
     const txs = (await q(`
       SELECT id, type, amount_uzs, orig_amount, currency, note, by_name,
@@ -148,10 +148,19 @@ router.get('/sellers/:id/ledger', adminOnly, async (req, res, next) => {
         coalesce(sum(amount_uzs) FILTER (WHERE type='oylik'),0) AS oylik,
         coalesce(sum(amount_uzs) FILTER (WHERE type='avans'),0) AS avans FROM employee_tx WHERE seller_id = $1`, [req.params.id])).rows[0];
     res.json({
-      seller: { id: s.id, name: s.name, phone: s.phone || '', salary_amount: Number(s.salary_amount), salary_currency: s.salary_currency || 'UZS', hired_at: s.hired_at, is_active: s.is_active, pin_view: s.pin_view || '' },
+      seller: { id: s.id, name: s.name, phone: s.phone || '', salary_amount: Number(s.salary_amount), salary_currency: s.salary_currency || 'UZS', hired_at: s.hired_at, is_active: s.is_active, pin_view: s.pin_view || '', link: baseUrl(req) + '/?ek=' + s.tg_token, entered: !!(s.last_login_at || s.tg_linked) },
       balance_uzs: bal, total_oylik: Number(sums.oylik), total_avans: Number(sums.avans),
       txs: txs.map(t => ({ id: t.id, type: t.type, amount_uzs: Number(t.amount_uzs), orig_amount: Number(t.orig_amount), currency: t.currency, note: t.note, by_name: t.by_name, t: t.t }))
     });
+  } catch (e) { next(e); }
+});
+
+// Xodim havolasini yangilash (eskisi ishlamay qoladi — shu jumladan botdagi eski havola)
+router.post('/sellers/:id/rotate-link', adminOnly, async (req, res, next) => {
+  try {
+    const r = (await q(`UPDATE sellers SET tg_token = md5(random()::text || clock_timestamp()::text || id::text) WHERE id = $1 AND is_system = false RETURNING tg_token`, [req.params.id])).rows[0];
+    if (!r) throw new Error('Xodim topilmadi');
+    res.json({ link: baseUrl(req) + '/?ek=' + r.tg_token });
   } catch (e) { next(e); }
 });
 
@@ -165,6 +174,10 @@ router.delete('/employee-tx/:txid', adminOnly, async (req, res, next) => {
 
 /* ================= Taklif havolalari ================= */
 const crypto = require('crypto');
+function baseUrl(req) {
+  const b = (process.env.APP_URL || '').replace(/\/+$/, '');
+  return b || (req.protocol + '://' + req.get('host'));
+}
 function inviteLink(token) {
   const base = (process.env.APP_URL || '').replace(/\/+$/, '');
   return (base || '') + '/?invite=' + token;

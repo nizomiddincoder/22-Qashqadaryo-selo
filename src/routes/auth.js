@@ -28,6 +28,7 @@ router.post('/login-pin', async (req, res, next) => {
     const s = rows.find(x => checkPin(pin, x.pin_hash));
     if (!s) { recordFail(req.ip); throw new Error('PIN xato yoki sotuvchi bloklangan'); }
     fails.delete(req.ip);
+    q('UPDATE sellers SET last_login_at = now() WHERE id = $1', [s.id]).catch(() => {});
     res.json({ token: await sign({ role: 'seller', id: s.id, name: s.name }), me: { role: 'seller', id: s.id, name: s.name } });
   } catch (e) { next(e); }
 });
@@ -84,6 +85,22 @@ router.post('/telegram', async (req, res, next) => {
     try { u = verifyInitData(req.body && req.body.initData); } catch (e) { recordFail(req.ip); throw e; }
     if (!isAdminTg(u && u.id)) { recordFail(req.ip); const e = new Error('Bu Telegram hisobi admin sifatida ulanmagan'); e.status = 403; throw e; }
     const me = { role: 'admin', id: 0, name: process.env.ADMIN_USER || 'admin' };
+    res.json({ token: await sign(me), me });
+  } catch (e) { next(e); }
+});
+
+/* Xodimning shaxsiy havolasi (/?ek=<token>): login-parolsiz o'z sahifasiga kiradi.
+   Havola faqat adminga ko'rinadi; admin uni "Yangilash" bilan almashtira oladi. */
+router.post('/staff-link', async (req, res, next) => {
+  try {
+    if (tooMany(req.ip)) throw new Error('Juda ko\'p xato urinish. Keyinroq qayta urining');
+    const tk = String((req.body && req.body.token) || '');
+    if (!/^[a-f0-9]{20,64}$/i.test(tk)) { recordFail(req.ip); throw new Error('Havola yaroqsiz'); }
+    const s = (await q('SELECT id, name, is_active FROM sellers WHERE tg_token = $1 AND is_system = false', [tk])).rows[0];
+    if (!s) { recordFail(req.ip); throw new Error('Havola yaroqsiz yoki yangilangan. Rahbaringizdan yangisini so\'rang.'); }
+    if (!s.is_active) throw new Error('Hisobingiz bloklangan. Rahbaringizga murojaat qiling.');
+    await q('UPDATE sellers SET last_login_at = now() WHERE id = $1', [s.id]);
+    const me = { role: 'seller', id: s.id, name: s.name };
     res.json({ token: await sign(me), me });
   } catch (e) { next(e); }
 });

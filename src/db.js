@@ -384,6 +384,7 @@ async function initDb() {
     CREATE INDEX IF NOT EXISTS customers_phone_idx ON customers (phone);
   `);
   await q(`ALTER TABLE sellers ADD COLUMN IF NOT EXISTS tg_token TEXT`);
+  await q(`ALTER TABLE sellers ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ`);
   await q(`UPDATE sellers SET tg_token = md5(random()::text || id::text || clock_timestamp()::text) WHERE tg_token IS NULL`);
   await q(`ALTER TABLE sellers ALTER COLUMN tg_token SET DEFAULT md5(random()::text || clock_timestamp()::text)`);
   await q(`ALTER TABLE customers ADD COLUMN IF NOT EXISTS tg_chat_id TEXT`);

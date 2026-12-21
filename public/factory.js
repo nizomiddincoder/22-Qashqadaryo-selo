@@ -78,12 +78,11 @@ async function fDashExtra(el) {
     const lbl = { today: 'Bugun', month: 'Shu oy', all: 'Hammasi' };
     const profitColor = d.profit >= 0 ? 'var(--success-strong)' : 'var(--danger-strong)';
     holder.innerHTML =
-      '<div class="panel" style="margin-bottom:14px">' +
-      '<div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('wallet') + '</span><div><div class="p-title">Moliyaviy natija</div>' +
-      '<div class="p-sub">Kirim — sotuvlar + qo\'lda yozilgan kirimlar; chiqim — xomashyo + xodim oyligi + boshqa chiqimlar</div></div></div>' +
-      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn sm" id="finAddInc">' + icon('plus', 's') + "Kirim qo'shish</button>" + '<button class="btn sm" id="finAddExp">' + icon('plus', 's') + "Chiqim qo'shish</button>" +
-      '<div class="seg" id="finSeg">' + Object.keys(lbl).map(k => '<button data-p="' + k + '" class="' + (k === F_PERIOD ? 'on' : '') + '">' + lbl[k] + '</button>').join('') + '</div></div></div>' +
-      '<div class="stat-cards" style="margin-top:6px">' +
+      '<div class="panel fin-panel" style="margin-bottom:14px">' +
+      '<div class="fin-head"><div class="fin-ttl"><span class="ttl-ic">' + icon('wallet') + '</span><div class="p-title">Moliyaviy natija</div></div>' +
+      '<div class="fin-acts"><button class="fin-act in" id="finAddInc">' + icon('plus') + '<span>Kirim</span></button><button class="fin-act out" id="finAddExp">' + icon('minus') + '<span>Chiqim</span></button></div>' +
+      '<div class="seg" id="finSeg">' + Object.keys(lbl).map(k => '<button data-p="' + k + '" class="' + (k === F_PERIOD ? 'on' : '') + '">' + lbl[k] + '</button>').join('') + '</div></div>' +
+      '<div class="stat-cards" style="margin-top:12px">' +
       '<div class="scard fin-card" data-kind="income" tabindex="0" role="button" aria-label="Kirim tafsilotlari"><div class="sc-l">Umumiy kirim <span class="fin-more">Batafsil ›</span></div><div class="sc-v num" style="color:var(--success-strong)">' + fmt(d.income) + '</div><div class="sc-s">so\'m · ' + d.sales_count + ' ta savdo</div></div>' +
       '<div class="scard fin-card" data-kind="expense" tabindex="0" role="button" aria-label="Chiqim tafsilotlari"><div class="sc-l">Umumiy chiqim <span class="fin-more">Batafsil ›</span></div><div class="sc-v num" style="color:var(--danger-strong)">' + fmt(d.expense) + '</div><div class="sc-s">so\'m · xomashyo ' + fmtShort(d.expense_materials) + ' + oylik ' + fmtShort(d.expense_salary) + ' + boshqa ' + fmtShort(d.expense_other) + '</div></div>' +
       '<div class="scard fin-card" data-kind="profit" tabindex="0" role="button" aria-label="Foyda tafsilotlari"><div class="sc-l">Sof foyda <span class="fin-more">Batafsil ›</span></div><div class="sc-v num" style="color:' + profitColor + '">' + fmt(d.profit) + '</div><div class="sc-s">so\'m</div></div>' +
@@ -216,8 +215,8 @@ async function fFinPage(el) {
     '<b class="num"' + (s.cancelled ? ' style="text-decoration:line-through;opacity:.6"' : '') + '>' + fmt(s.total) + '</b></div>';
   const panel = (title, total, color, inner) => '<div class="panel"><div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('wallet') + '</span><div class="p-title">' + title + '</div></div><b class="num" style="color:' + color + '">' + fmt(total) + '</b></div>' + inner + '</div>';
   el.innerHTML = pageHead('Mening hisobotim', 'Faqat siz kiritgan kirim, chiqim va sotuvlar',
-    '<button class="btn sm" id="mAddInc">' + icon('plus', 's') + "Kirim qo'shish</button><button class=\"btn sm\" id=\"mAddExp\">" + icon('plus', 's') + "Chiqim qo'shish</button>" +
     '<div class="seg" id="mSeg">' + Object.keys(lbl).map(k => '<button data-p="' + k + '" class="' + (k === F_MINE ? 'on' : '') + '">' + lbl[k] + '</button>').join('') + '</div>') +
+    '<div class="fin-acts" style="margin-bottom:14px"><button class="fin-act in" id="mAddInc">' + icon('plus') + '<span>Kirim</span></button><button class="fin-act out" id="mAddExp">' + icon('minus') + '<span>Chiqim</span></button></div>' +
     '<div class="stat-cards" style="margin-bottom:14px">' +
     '<div class="scard"><div class="sc-l">Kiritgan kirimlar</div><div class="sc-v num" style="color:var(--success-strong)">' + fmt(d.income_total) + '</div><div class="sc-s">' + d.incomes.length + ' ta yozuv</div></div>' +
     '<div class="scard"><div class="sc-l">Kiritgan chiqimlar</div><div class="sc-v num" style="color:var(--danger-strong)">' + fmt(d.expense_total) + '</div><div class="sc-s">' + d.expenses.length + ' ta yozuv</div></div>' +
@@ -1070,3 +1069,9 @@ async function fAttDetail(id, month, name, absent) {
 }
 
 window.FTABS = FTABS;
+
+/* Bot tugmalaridan (?do=income / ?do=expense) to'g'ridan-to'g'ri kirim/chiqim oynasini ochadi */
+async function quickFin(kind) {
+  const ok = kind === 'income' ? await fIncAdd() : kind === 'expense' ? await fExpAdd() : false;
+  if (ok && typeof renderTab === 'function') renderTab(ADMIN_TAB);
+}

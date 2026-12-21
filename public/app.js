@@ -1275,6 +1275,7 @@ async function renderAdmin(tab) {
     '</div></div>' +
     '</aside>' +
     '<main class="adm-main" id="adminContent"></main>' +
+    mobNavHtml() +
     '</div>';
   $('navToggle').onclick = () => {
     NAV_COLLAPSED = !NAV_COLLAPSED;
@@ -1287,8 +1288,10 @@ async function renderAdmin(tab) {
     ADMIN_TAB = b.dataset.tab;
     const sb2 = $('btnSettings'); if (sb2) sb2.classList.remove('on');
     $('tabs').querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b));
+    syncMobNav();
     renderTab(ADMIN_TAB);
   };
+  bindMobNav();
   $('btnLogout').onclick = confirmLogout;
   $('btnSettings').onclick = () => goTab('settings');
   renderTab(ADMIN_TAB);
@@ -1300,8 +1303,43 @@ function navTabs() {
   const rest = ADMIN_TABS.filter(t => !first.includes(t[0]) && t[0] !== 'settings');
   return first.map(k => ADMIN_TABS.find(t => t[0] === k)).filter(Boolean).concat(rest);
 }
+/* Telefon (Telegram mini app) uchun: pastda 4 ta asosiy bo'lim + «Yana» (hamma bo'limlar to'liq nomi bilan) */
+function mobPrimary() {
+  const all = navTabs();
+  if (all.length <= 5) return all;
+  const keys = ['dash', 'pos', 'sales', 'expenses'];
+  return keys.map(k => all.find(t => t[0] === k)).filter(Boolean);
+}
+function mobNavHtml() {
+  const all = navTabs(), prim = mobPrimary(), more = all.length > prim.length;
+  const btn = t => '<button class="' + (t[0] === ADMIN_TAB ? 'on' : '') + '" data-mt="' + t[0] + '"><span class="mn-ic" style="--c:' + t[3] + '">' + icon(t[2]) + '</span><span class="mn-tx">' + t[1] + '</span></button>';
+  const extra = (ME && ME.role !== 'finance') ? [['settings', 'Sozlamalar', 'settings', '#94A3B8']] : [];
+  return '<nav class="mob-nav" id="mobNav" aria-label="Bo\'limlar">' + prim.map(btn).join('') +
+    (more ? '<button data-more="1" class="' + (prim.some(t => t[0] === ADMIN_TAB) ? '' : 'on') + '"><span class="mn-ic" style="--c:#64748B">' + icon('menu') + '</span><span class="mn-tx">Yana</span></button>' : '') + '</nav>' +
+    '<div class="more-sheet" id="moreSheet" hidden><div class="ms-back" data-close="1"></div><div class="ms-box"><div class="ms-head"><b>Bo\'limlar</b><button class="icon-btn flat" data-close="1" aria-label="Yopish">' + icon('x') + '</button></div>' +
+    '<div class="ms-grid">' + all.concat(extra).map(t => '<button class="' + (t[0] === ADMIN_TAB ? 'on' : '') + '" data-mt="' + t[0] + '"><span class="mn-ic" style="--c:' + t[3] + '">' + icon(t[2]) + '</span><span>' + t[1] + '</span></button>').join('') + '</div></div></div>';
+}
+function syncMobNav() {
+  const prim = mobPrimary().map(t => t[0]);
+  document.querySelectorAll('#mobNav [data-mt], #moreSheet [data-mt]').forEach(x => x.classList.toggle('on', x.dataset.mt === ADMIN_TAB));
+  const m = document.querySelector('#mobNav [data-more]'); if (m) m.classList.toggle('on', !prim.includes(ADMIN_TAB));
+}
+function bindMobNav() {
+  const nav = $('mobNav'), sh = $('moreSheet');
+  if (!nav || !sh) return;
+  const close = () => { sh.hidden = true; };
+  nav.onclick = e => {
+    if (e.target.closest('[data-more]')) { sh.hidden = !sh.hidden; return; }
+    const b = e.target.closest('[data-mt]'); if (b) goTab(b.dataset.mt);
+  };
+  sh.onclick = e => {
+    if (e.target.closest('[data-close]')) return close();
+    const b = e.target.closest('[data-mt]'); if (b) { close(); goTab(b.dataset.mt); }
+  };
+}
 function goTab(t) {
   ADMIN_TAB = t;
+  if (typeof syncMobNav === 'function') syncMobNav();
   const sb = $('btnSettings'); if (sb) sb.classList.toggle('on', t === 'settings');
   const nav = $('tabs');
   if (nav) nav.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x.dataset.tab === t));
@@ -2202,6 +2240,11 @@ async function openEmployeeLedger(id, onChange) {
     '<div class="stat-cards"><div class="scard"><div class="sc-l">Oylik maosh</div><div class="sc-v" style="font-size:16px">' + (s.salary_amount > 0 ? salaryText(s.salary_amount, s.salary_currency) : '—') + '</div></div>' +
     '<div class="scard"><div class="sc-l">Hisoblangan</div><div class="sc-v num" style="color:var(--success-strong);font-size:16px">' + fmt(d.total_oylik) + '</div></div>' +
     '<div class="scard"><div class="sc-l">Avans</div><div class="sc-v num" style="color:var(--danger-strong);font-size:16px">' + fmt(d.total_avans) + '</div></div></div>' +
+    '<div class="emp-link' + (s.entered ? '' : ' new') + '"><div class="el-top"><b>' + icon('key', 's') + ' Xodim havolasi</b>' +
+    (s.entered ? '<span class="badge b-ok">Kirgan</span>' : '<span class="badge b-warn">Hali kirmagan</span>') + '</div>' +
+    '<div class="inv-box"><code>' + esc(s.link) + '</code><button class="icon-btn sm" id="elLinkCopy" title="Nusxalash" aria-label="Nusxalash">' + icon('file', 's') + '</button></div>' +
+    '<div class="muted sm">Xodimga yuboring — shu havola orqali login-parolsiz o\'z sahifasiga kiradi.</div>' +
+    '<button class="btn soft sm" id="elLinkNew" style="margin-top:6px">Havolani yangilash</button></div>' +
     '<div class="filters">' +
     '<button class="btn" id="elAdv">' + icon('cash', 's') + 'Avans berish</button>' +
     '<button class="btn ghost" id="elSal">' + icon('plus', 's') + 'Oylik qo\'shish</button>' +
@@ -2224,6 +2267,11 @@ async function openEmployeeLedger(id, onChange) {
     '<div style="height:12px"></div><button class="btn ghost big" id="elClose">Yopish</button>', true
   );
   $('elClose').onclick = closeModal;
+  $('elLinkCopy').onclick = () => copyText(s.link);
+  $('elLinkNew').onclick = async () => {
+    if (!(await askModal('Havola yangilansinmi? Eski havola (va botdagi eski havola) ishlamay qoladi.', { okText: 'Yangilash' }))) return;
+    try { await api('/sellers/' + id + '/rotate-link', { method: 'POST' }); toast('Yangi havola tayyor', true); refresh(); } catch (e) { toast(e.message); }
+  };
   $('elAdv').onclick = () => openSalaryEntry(id, 'avans', s.name, refresh);
   $('elSal').onclick = () => openSalaryEntry(id, 'oylik', s.name, refresh);
   $('elEdit').onclick = () => openEditSalary(id, s.salary_amount, s.salary_currency, refresh);
@@ -2837,9 +2885,21 @@ async function renderInviteAccept(token) {
 
 /* ===== Ishga tushirish ===== */
 async function boot() {
+  window.PENDING_DO = getParam('do');
   // Bot yuborgan shaxsiy havola (?tk=...) — mijoz/diler/xodim sahifasiga to'g'ridan-to'g'ri kiradi
   const tk = getParam('tk');
   if (tk) { TOKEN = tk; localStorage.setItem('token', tk); history.replaceState({}, '', location.pathname); }
+  // Xodimning shaxsiy havolasi (?ek=...) — login-parolsiz o'z sahifasiga kiradi
+  const ek = getParam('ek');
+  if (ek) {
+    try {
+      const r = await fetch('/api/auth/staff-link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: ek }) });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.token) { TOKEN = d.token; localStorage.setItem('token', d.token); }
+      else { TOKEN = null; localStorage.removeItem('token'); setTimeout(() => toast(d.error || 'Havola yaroqsiz'), 400); }
+    } catch (e) { /* oddiy kirish oynasi */ }
+    history.replaceState({}, '', location.pathname);
+  }
   const invite = getParam('invite');
   if (invite) return renderInviteAccept(invite);
   // Telegram bot ichidan ochilgan (egasi ADMIN_TG_ID da bo'lsa) — login-parolsiz kiradi
@@ -2860,6 +2920,10 @@ async function boot() {
     else if (ME.role === 'customer') fCustomer();
     else if (ME.role === 'dealer') fDealer();
     else renderAdmin();
+    if (window.PENDING_DO && (ME.role === 'admin' || ME.role === 'finance') && typeof quickFin === 'function') {
+      const w = window.PENDING_DO; window.PENDING_DO = null; history.replaceState({}, '', location.pathname);
+      setTimeout(() => quickFin(w), 600);
+    }
   } catch (e) {
     // 401 bo'lsa renderLogin allaqachon chaqirilgan. Boshqa xato (masalan, baza ulanmagan) — bo'sh ekran o'rniga xabar
     if (TOKEN) {
