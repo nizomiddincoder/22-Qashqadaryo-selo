@@ -1331,3 +1331,5 @@ th.att-c.now { color: var(--primary); }
   .fin-head .fin-acts { order: 3; flex: 1 1 100%; grid-template-columns: 1fr 1fr; }
   .fin-head .fin-act { min-height: 52px; font-size: 17px; }
 }
+
+body.sheet-open .ai-fab{display:none}

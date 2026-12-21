@@ -1317,7 +1317,7 @@ function mobNavHtml() {
   return '<nav class="mob-nav" id="mobNav" aria-label="Bo\'limlar">' + prim.map(btn).join('') +
     (more ? '<button data-more="1" class="' + (prim.some(t => t[0] === ADMIN_TAB) ? '' : 'on') + '"><span class="mn-ic" style="--c:#64748B">' + icon('menu') + '</span><span class="mn-tx">Yana</span></button>' : '') + '</nav>' +
     '<div class="more-sheet" id="moreSheet" hidden><div class="ms-back" data-close="1"></div><div class="ms-box"><div class="ms-head"><b>Bo\'limlar</b><button class="icon-btn flat" data-close="1" aria-label="Yopish">' + icon('x') + '</button></div>' +
-    '<div class="ms-grid">' + all.concat(extra).map(t => '<button class="' + (t[0] === ADMIN_TAB ? 'on' : '') + '" data-mt="' + t[0] + '"><span class="mn-ic" style="--c:' + t[3] + '">' + icon(t[2]) + '</span><span>' + t[1] + '</span></button>').join('') + '</div></div></div>';
+    '<div class="ms-grid">' + all.concat(extra).map(t => '<button class="' + (t[0] === ADMIN_TAB ? 'on' : '') + '" data-mt="' + t[0] + '"><span class="mn-ic" style="--c:' + t[3] + '">' + icon(t[2]) + '</span><span>' + t[1] + '</span></button>').join('') + ((ME && ME.role !== 'finance') ? '<button data-ai="1"><span class="mn-ic" style="--c:#2563EB">' + icon('ai') + '</span><span>AI tahlil</span></button>' : '') + '</div></div></div>';
 }
 function syncMobNav() {
   const prim = mobPrimary().map(t => t[0]);
@@ -1327,13 +1327,14 @@ function syncMobNav() {
 function bindMobNav() {
   const nav = $('mobNav'), sh = $('moreSheet');
   if (!nav || !sh) return;
-  const close = () => { sh.hidden = true; };
+  const close = () => { sh.hidden = true; document.body.classList.remove('sheet-open'); };
   nav.onclick = e => {
-    if (e.target.closest('[data-more]')) { sh.hidden = !sh.hidden; return; }
+    if (e.target.closest('[data-more]')) { sh.hidden = !sh.hidden; document.body.classList.toggle('sheet-open', !sh.hidden); return; }
     const b = e.target.closest('[data-mt]'); if (b) goTab(b.dataset.mt);
   };
   sh.onclick = e => {
     if (e.target.closest('[data-close]')) return close();
+    if (e.target.closest('[data-ai]')) { close(); if (typeof aiToggle === 'function' && $('aiFab')) aiToggle(); return; }
     const b = e.target.closest('[data-mt]'); if (b) { close(); goTab(b.dataset.mt); }
   };
 }
