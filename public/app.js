@@ -1165,7 +1165,8 @@ function refreshAfterSale() {
 // [kalit, nom, ikonka, sidebar ikonka rangi] — rang bo'limni tez tanib olish uchun
 const ADMIN_TABS = [
   ['dash', 'Boshqaruv', 'grid', '#38BDF8'],
-  ['pos', 'Sotuv', 'cart', '#FBBF24'],
+  ['ai', 'AI tahlil', 'ai', '#818CF8'],
+  ['pos','Sotuv', 'cart', '#FBBF24'],
   ['sales', 'Savdolar', 'receipt', '#60A5FA'],
   ['products', 'Mahsulotlar', 'box', '#A78BFA'],
   ['customers', 'Xaridorlar', 'users', '#10B981'],
@@ -1257,11 +1258,12 @@ async function renderAdmin(tab) {
   ADMIN_TAB = tab || ADMIN_TAB;
   if (ME.role !== 'finance' && (!SHOP_NAME || !USD_RATE)) { try { const st = await api('/settings'); SHOP_NAME = st.shop_name; setRate(st.usd_rate); } catch (e) { SHOP_NAME = SHOP_NAME || 'Savdo'; } }
   if (ME.role !== 'finance') await loadBrand();
+  if (typeof aiDock === 'function') aiDock();
   app.innerHTML =
     '<div class="adm' + (NAV_COLLAPSED ? ' collapsed' : '') + '" id="admShell">' +
     '<aside class="side">' +
     '<div class="side-head">' +
-    '<div class="brand"><span class="brand-mark' + (BRAND.has_logo ? ' has-img' : '') + '">' + logoHtml(icon('cart')) + '</span><span class="brand-txt">' + esc(SHOP_NAME || 'Savdo') + '</span></div>' +
+    '<div class="brand"><span class="brand-mark' + (BRAND.has_logo ? ' has-img' : '') + '">' + logoHtml(icon('cart')) + '</span><span class="brand-txt"><span class="brand-name">' + esc(SHOP_NAME || 'Savdo') + '</span><span class="brand-by no-trans">powered by SELO</span></span></div>' +
     '<button class="icon-btn flat side-toggle" id="navToggle" title="Menyuni yig\'ish / ochish" aria-label="Menyuni yig\'ish yoki ochish">' + icon('panelLeft') + '</button>' +
     '</div>' +
     '<nav class="side-nav" id="tabs" aria-label="Bo\'limlar">' +
@@ -1299,7 +1301,7 @@ async function renderAdmin(tab) {
 // Yon menyu tartibi: Boshqaruv, Leadlar, Sotuv, Savdolar, Xomashyo, Mahsulotlar, qolganlari o'z tartibida. Sozlamalar — pastda (kun/tun tugmasi oldida)
 function navTabs() {
   if (ME && (ME.role === 'finance' || ME.role === 'warehouse')) return [['wh', 'Ombor', 'database', '#0EA5E9'], ['pos', 'Sotuv', 'cart', '#FBBF24'], ['fin', 'Hisobot', 'wallet', '#22C55E'], ['me', 'Maosh', 'clock', '#8B5CF6']];
-  const first = ['dash', 'leads', 'pos', 'expenses', 'sales', 'warehouse', 'materials', 'products'];
+  const first = ['dash', 'ai', 'leads','pos', 'expenses', 'sales', 'warehouse', 'materials', 'products'];
   const rest = ADMIN_TABS.filter(t => !first.includes(t[0]) && t[0] !== 'settings');
   return first.map(k => ADMIN_TABS.find(t => t[0] === k)).filter(Boolean).concat(rest);
 }
@@ -1317,7 +1319,7 @@ function mobNavHtml() {
   return '<nav class="mob-nav" id="mobNav" aria-label="Bo\'limlar">' + prim.map(btn).join('') +
     (more ? '<button data-more="1" class="' + (prim.some(t => t[0] === ADMIN_TAB) ? '' : 'on') + '"><span class="mn-ic" style="--c:#64748B">' + icon('menu') + '</span><span class="mn-tx">Yana</span></button>' : '') + '</nav>' +
     '<div class="more-sheet" id="moreSheet" hidden><div class="ms-back" data-close="1"></div><div class="ms-box"><div class="ms-head"><b>Bo\'limlar</b><button class="icon-btn flat" data-close="1" aria-label="Yopish">' + icon('x') + '</button></div>' +
-    '<div class="ms-grid">' + all.concat(extra).map(t => '<button class="' + (t[0] === ADMIN_TAB ? 'on' : '') + '" data-mt="' + t[0] + '"><span class="mn-ic" style="--c:' + t[3] + '">' + icon(t[2]) + '</span><span>' + t[1] + '</span></button>').join('') + ((ME && ME.role !== 'finance') ? '<button data-ai="1"><span class="mn-ic" style="--c:#2563EB">' + icon('ai') + '</span><span>AI tahlil</span></button>' : '') + '</div></div></div>';
+    '<div class="ms-grid">' + all.concat(extra).map(t => '<button class="' + (t[0] === ADMIN_TAB ? 'on' : '') + '" data-mt="' + t[0] + '"><span class="mn-ic" style="--c:' + t[3] + '">' + icon(t[2]) + '</span><span>' + t[1] + '</span></button>').join('') + '</div></div></div>';
 }
 function syncMobNav() {
   const prim = mobPrimary().map(t => t[0]);
@@ -1334,7 +1336,6 @@ function bindMobNav() {
   };
   sh.onclick = e => {
     if (e.target.closest('[data-close]')) return close();
-    if (e.target.closest('[data-ai]')) { close(); if (typeof aiToggle === 'function' && $('aiFab')) aiToggle(); return; }
     const b = e.target.closest('[data-mt]'); if (b) { close(); goTab(b.dataset.mt); }
   };
 }
@@ -1362,6 +1363,7 @@ function arrowBtn(tab, label) {
 async function renderTab(tab) {
   const el = $('adminContent');
   if (!el) return;
+  if (typeof aiDock === 'function') aiDock(); // AI oynasi bo'lim ichida bo'lsa, o'chib ketmasin
   // Spinner o'rniga skeleton
   el.innerHTML = '<div aria-busy="true" aria-label="Yuklanmoqda"><div class="skel h"></div><div class="panel"><div class="skel" style="width:60%"></div><div class="skel"></div><div class="skel" style="width:85%"></div><div class="skel" style="width:70%"></div></div></div>';
   el.onclick = null;
@@ -1370,7 +1372,8 @@ async function renderTab(tab) {
     if (tab === 'fin' && typeof fFinPage === 'function') await fFinPage(el);
     else if (tab === 'wh' && typeof fWhPage === 'function') await fWhPage(el);
     else if (tab === 'me' && typeof fMePage === 'function') await fMePage(el);
-    else if (tab === 'dash') { await renderDash(el); if (typeof fDashExtra === 'function') await fDashExtra(el); }
+    else if (tab === 'ai' && typeof aiPage === 'function') aiPage(el);
+    else if (tab === 'dash') {await renderDash(el); if (typeof fDashExtra === 'function') await fDashExtra(el); }
     else if (typeof FTABS !== 'undefined' && FTABS[tab]) await FTABS[tab](el);
     else if (tab === 'pos') await renderPos(el);
     else if (tab === 'sales') await renderSalesTab(el);

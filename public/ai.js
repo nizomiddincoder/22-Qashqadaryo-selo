@@ -8,7 +8,8 @@ const AI_QUICK = ['Shu oy foyda qancha?', 'Savdo hisoboti', 'Qarzdorlar kim?', '
 const aiFmt = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
 
 function aiMount() {
-  if ($('aiFab')) return;
+  if ($('aiFab') && $('aiBox')) return;
+  aiUnmount(); // biri yo'qolgan bo'lsa (sahifa qayta chizilgan), ikkalasi qaytadan yaratiladi
   const fab = document.createElement('button');
   fab.id = 'aiFab'; fab.className = 'ai-fab'; fab.setAttribute('aria-label', 'AI tahlil');
   fab.innerHTML = icon('ai') + '<span>AI</span>';
@@ -31,6 +32,7 @@ function aiMount() {
 function aiUnmount() {
   ['aiFab', 'aiBox'].forEach(id => { const x = $(id); if (x) x.remove(); });
   AI_OPEN = false; AI_LOADED = false;
+  document.body.classList.remove('ai-page');
 }
 
 function aiMsg(who, html) {
@@ -45,17 +47,47 @@ async function aiToggle() {
   AI_OPEN = !AI_OPEN;
   $('aiBox').hidden = !AI_OPEN;
   $('aiFab').classList.toggle('on', AI_OPEN);
-  if (AI_OPEN && !AI_LOADED) {
-    AI_LOADED = true;
-    const w = aiMsg('bot', '<span class="muted">Ma\'lumotlar tahlil qilinmoqda…</span>');
-    try {
-      const d = await api('/ai/brief');
-      $('aiMode').textContent = d.ai ? 'Claude AI' : 'Dastur tahlilchisi';
-      w.innerHTML = '<b>Bugungi xulosa</b><br>' + d.items.map(x => '<div class="ai-li">' + aiFmt(x) + '</div>').join('') +
-        '<div class="muted sm" style="margin-top:6px">Savol bering — hisobot tayyorlab beraman.</div>';
-    } catch (e) { w.innerHTML = 'Tahlil yuklanmadi: ' + esc(e.message); AI_LOADED = false; }
+  if (AI_OPEN) {
+    await aiLoad();
+    setTimeout(() => $('aiQ') && $('aiQ').focus(), 50);
   }
-  if (AI_OPEN) setTimeout(() => $('aiQ') && $('aiQ').focus(), 50);
+}
+
+// Birinchi ochilishda bugungi xulosani yuklaydi
+async function aiLoad() {
+  if (AI_LOADED) return;
+  AI_LOADED = true;
+  const w = aiMsg('bot', '<span class="muted">Ma\'lumotlar tahlil qilinmoqda…</span>');
+  try {
+    const d = await api('/ai/brief');
+    $('aiMode').textContent = d.ai ? 'Claude AI' : 'Dastur tahlilchisi';
+    w.innerHTML = '<b>Bugungi xulosa</b><br>' + d.items.map(x => '<div class="ai-li">' + aiFmt(x) + '</div>').join('') +
+      '<div class="muted sm" style="margin-top:6px">Savol bering — hisobot tayyorlab beraman.</div>';
+  } catch (e) { w.innerHTML = 'Tahlil yuklanmadi: ' + esc(e.message); AI_LOADED = false; }
+}
+
+// Menyudagi «AI tahlil» bo'limi: o'sha oynaning o'zi sahifaga ko'chadi, suhbat tarixi saqlanadi.
+// Oyna kontent maydonining yoniga qo'yiladi (ichiga emas): oldingi bo'lim kech yuklansa ham uni o'chirib yubormaydi
+function aiPage(el) {
+  aiMount();
+  el.innerHTML = '';
+  const box = $('aiBox');
+  el.after(box);
+  box.classList.add('page');
+  box.hidden = false;
+  AI_OPEN = false; $('aiFab').classList.remove('on');
+  document.body.classList.add('ai-page');
+  aiLoad();
+}
+
+// Oynani yana o'ng pastdagi joyiga qaytaradi (yopiq holda)
+function aiDock() {
+  const box = $('aiBox');
+  if (!box || !box.classList.contains('page')) return;
+  box.classList.remove('page');
+  box.hidden = true;
+  document.body.appendChild(box);
+  document.body.classList.remove('ai-page');
 }
 
 async function aiAsk(question) {

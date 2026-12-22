@@ -606,7 +606,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); }
 .adm.collapsed .side { width: var(--sidebar-w-collapsed); }
 .side-head { display: flex; align-items: center; gap: 8px; padding: 2px 14px 10px; }
 .brand { display: flex; align-items: center; gap: 10px; font: 800 16px var(--font-nav); color: #fff; white-space: nowrap; overflow: hidden; flex: 1; min-width: 0; letter-spacing: -0.2px; }
-.brand-txt { overflow: hidden; text-overflow: ellipsis; }
+.brand-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.brand-name, .brand-by { overflow: hidden; text-overflow: ellipsis; }
+.brand-by { font-size: 10px; font-weight: 500; letter-spacing: .3px; opacity: .6; }
 .brand-mark {
   width: 38px; height: 38px; border-radius: 11px; color: #fff; display: flex; align-items: center; justify-content: center; flex: none;
   background: linear-gradient(135deg, #2563EB, #38BDF8); box-shadow: 0 4px 14px rgba(37, 99, 235, .45);
@@ -929,7 +931,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); }
   .brand { color: var(--text-primary); font-family: var(--font-display); font-weight: 700; }
   .brand-mark { width: 34px; height: 34px; border-radius: 10px; }
   .side-toggle { display: none; }
-  .brand-txt { display: inline !important; }
+  .brand-txt { display: flex !important; }
   .side-foot {
     position: fixed; top: 10px; right: 10px; z-index: 51; margin: 0; padding: 0; border: none; background: none;
     flex-direction: row; align-items: center; gap: 8px;
@@ -1190,6 +1192,11 @@ th.att-c.now { color: var(--primary); }
 .ai-dots i:nth-child(2){animation-delay:.15s}.ai-dots i:nth-child(3){animation-delay:.3s}
 @keyframes aiDot{0%,80%,100%{opacity:.25;transform:scale(.8)}40%{opacity:1;transform:scale(1.15)}}
 @media(max-width:768px){.ai-fab{right:14px;bottom:76px;height:46px}.ai-box{right:10px;bottom:130px;height:min(520px,calc(100vh - 160px))}}
+/* Menyudagi «AI tahlil» bo'limi: oyna sahifa ichida to'liq ochiladi */
+.ai-box.page{position:static;flex:1;min-width:0;max-width:900px;margin:24px auto;align-self:flex-start;height:calc(100vh - 48px);height:calc(100dvh - 48px);box-shadow:none}
+.ai-box.page #aiClose{display:none}
+body.ai-page .ai-fab,body.ai-page #adminContent{display:none}
+@media(max-width:768px){.ai-box.page{flex:none;align-self:center;width:calc(100% - 20px);margin:10px auto 0;height:calc(100vh - 164px);height:calc(100dvh - 164px - env(safe-area-inset-bottom,0px))}}
 
 /* ===== Xabarlar (chat) ===== */
 .nav-badge{margin-left:auto;background:#EF4444;color:#fff;border-radius:999px;font-size:11px;font-weight:700;min-width:20px;height:20px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center}
