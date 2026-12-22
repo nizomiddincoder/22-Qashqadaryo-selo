@@ -1301,9 +1301,9 @@ async function renderAdmin(tab) {
 // Yon menyu tartibi: Boshqaruv, Leadlar, Sotuv, Savdolar, Xomashyo, Mahsulotlar, qolganlari o'z tartibida. Sozlamalar — pastda (kun/tun tugmasi oldida)
 function navTabs() {
   if (ME && (ME.role === 'finance' || ME.role === 'warehouse')) return [['wh', 'Ombor', 'database', '#0EA5E9'], ['pos', 'Sotuv', 'cart', '#FBBF24'], ['fin', 'Hisobot', 'wallet', '#22C55E'], ['me', 'Maosh', 'clock', '#8B5CF6']];
-  const first = ['dash', 'ai', 'leads','pos', 'expenses', 'sales', 'warehouse', 'materials', 'products'];
-  const rest = ADMIN_TABS.filter(t => !first.includes(t[0]) && t[0] !== 'settings');
-  return first.map(k => ADMIN_TABS.find(t => t[0] === k)).filter(Boolean).concat(rest);
+  const first = ['dash', 'leads', 'pos', 'expenses', 'sales', 'warehouse', 'materials', 'products'];
+  const rest = ADMIN_TABS.filter(t => !first.includes(t[0]) && t[0] !== 'settings' && t[0] !== 'ai');
+  return first.map(k => ADMIN_TABS.find(t => t[0] === k)).filter(Boolean).concat(rest, ADMIN_TABS.filter(t => t[0] === 'ai')); // AI tahlil — eng oxirida
 }
 /* Telefon (Telegram mini app) uchun: pastda 4 ta asosiy bo'lim + «Yana» (hamma bo'limlar to'liq nomi bilan) */
 function mobPrimary() {
@@ -1319,7 +1319,7 @@ function mobNavHtml() {
   return '<nav class="mob-nav" id="mobNav" aria-label="Bo\'limlar">' + prim.map(btn).join('') +
     (more ? '<button data-more="1" class="' + (prim.some(t => t[0] === ADMIN_TAB) ? '' : 'on') + '"><span class="mn-ic" style="--c:#64748B">' + icon('menu') + '</span><span class="mn-tx">Yana</span></button>' : '') + '</nav>' +
     '<div class="more-sheet" id="moreSheet" hidden><div class="ms-back" data-close="1"></div><div class="ms-box"><div class="ms-head"><b>Bo\'limlar</b><button class="icon-btn flat" data-close="1" aria-label="Yopish">' + icon('x') + '</button></div>' +
-    '<div class="ms-grid">' + all.concat(extra).map(t => '<button class="' + (t[0] === ADMIN_TAB ? 'on' : '') + '" data-mt="' + t[0] + '"><span class="mn-ic" style="--c:' + t[3] + '">' + icon(t[2]) + '</span><span>' + t[1] + '</span></button>').join('') + '</div></div></div>';
+    '<div class="ms-grid">' + all.concat(extra).sort((a, b) => (a[0] === 'ai') - (b[0] === 'ai')).map(t => '<button class="' + (t[0] === ADMIN_TAB ? 'on' : '') + '" data-mt="' + t[0] + '"><span class="mn-ic" style="--c:' + t[3] + '">' + icon(t[2]) + '</span><span>' + t[1] + '</span></button>').join('') + '</div></div></div>';
 }
 function syncMobNav() {
   const prim = mobPrimary().map(t => t[0]);
