@@ -3,6 +3,7 @@ const ExcelJS = { Workbook: function () { return new (require('exceljs').Workboo
 const { pool, q, getSettings } = require('../db');
 const { middleware, hashPin, checkPin } = require('../auth');
 const { createCustomer, searchSql } = require('../customers');
+const { loadDebts, checkParts, parseParts } = require('../debt-alloc');
 
 const anyAuth = middleware();
 const finAuth = middleware(['admin', 'seller', 'finance', 'warehouse']);
@@ -422,6 +423,8 @@ router.post('/customers', finAuth, async (req, res, next) => {
 });
 
 /* Xaridorning to'liq tarixi: savdolar + qarz harakatlari (faqat admin) */
+const fmtSum = n => Math.round(Number(n)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+
 /* ===== Qarzdorlarga qarzini to'lash haqida botdan xabar ===== */
 async function debtMessage(c) {
   const st = await getSettings();
@@ -433,8 +436,7 @@ async function debtMessage(c) {
     `\n\nIltimos, qarzni to'lashni unutmang. Rahmat!`;
 }
 async function remindOne(c) {
-  const bot = require('../bot');
-  await bot.sendTo(c.tg_chat_id, await debtMessage(c));
+  await require('../bot').notifyCustomer(c.id, await debtMessage(c));
 }
 
 router.post('/customers/remind-all', adminOnly, async (req, res, next) => {
@@ -481,7 +483,7 @@ router.get('/customers/:id/history', adminOnly, async (req, res, next) => {
       FROM sales v JOIN sellers sel ON sel.id = v.seller_id
       WHERE v.customer_id = $1 ORDER BY v.id DESC LIMIT 200`, [req.params.id])).rows;
     const payments = (await q(`
-      SELECT id, amount_uzs, kind, note, by_name, debt_after_uzs,
+      SELECT id, amount_uzs, kind, note, by_name, debt_after_uzs, parts,
         to_char((created_at AT TIME ZONE '${TZ}'), 'YYYY-MM-DD HH24:MI') AS t
       FROM customer_payments WHERE customer_id = $1 ORDER BY id DESC LIMIT 200`, [req.params.id])).rows;
     res.json({
@@ -496,17 +498,24 @@ router.get('/customers/:id/history', adminOnly, async (req, res, next) => {
       })),
       payments: payments.map(p => ({
         id: p.id, t: p.t, amount_uzs: Number(p.amount_uzs), kind: p.kind, note: p.note,
-        by_name: p.by_name, debt_after_uzs: Number(p.debt_after_uzs)
+        by_name: p.by_name, debt_after_uzs: Number(p.debt_after_uzs), parts: parseParts(p.parts) || []
       }))
     });
   } catch (e) { next(e); }
 });
 
-/* Qarz to'lovini qayd etish (qarz kamayadi) */
+/* Xaridorning to'lanmagan qarzlari — mahsulotma-mahsulot (to'lov oynasi uchun) */
+router.get('/customers/:id/debts', adminOnly, async (req, res, next) => {
+  try {
+    const c = (await q('SELECT id, debt_uzs FROM customers WHERE id = $1', [req.params.id])).rows[0];
+    if (!c) throw new Error('Xaridor topilmadi');
+    res.json({ debt_uzs: Number(c.debt_uzs), items: (await loadDebts(q, c.id, c.debt_uzs)).open });
+  } catch (e) { next(e); }
+});
+
+/* Qarz to'lovini qayd etish: body { parts: [{ key, amount }], note } — qaysi mahsulot uchun qancha */
 router.post('/customers/:id/pay-debt', adminOnly, async (req, res, next) => {
   try {
-    const amount = Math.round(Number(req.body.amount));
-    if (!(amount > 0)) throw new Error("To'lov summasini kiriting");
     const note = String(req.body.note || '').trim().slice(0, 200) || null;
     const client = await pool.connect();
     try {
@@ -515,14 +524,18 @@ router.post('/customers/:id/pay-debt', adminOnly, async (req, res, next) => {
       if (!c) throw new Error('Xaridor topilmadi');
       const debt = Number(c.debt_uzs);
       if (debt <= 0) throw new Error("Bu xaridorning qarzi yo'q");
+      const parts = checkParts(req.body.parts, (await loadDebts((s, p) => client.query(s, p), c.id, debt)).open);
+      const amount = parts.reduce((a, p) => a + p.amount, 0);
       if (amount > debt) throw new Error("To'lov qarzdan katta bo'lmasligi kerak (qarz: " + debt + " so'm)");
       const upd = (await client.query('UPDATE customers SET debt_uzs = debt_uzs - $1 WHERE id = $2 RETURNING debt_uzs', [amount, c.id])).rows[0];
       await client.query(
-        `INSERT INTO customer_payments (customer_id, amount_uzs, kind, note, by_name, debt_after_uzs)
-         VALUES ($1, $2, 'payment', $3, $4, $5)`,
-        [c.id, -amount, note, req.user.name, Number(upd.debt_uzs)]);
+        `INSERT INTO customer_payments (customer_id, amount_uzs, kind, note, by_name, debt_after_uzs, parts)
+         VALUES ($1, $2, 'payment', $3, $4, $5, $6)`,
+        [c.id, -amount, note, req.user.name, Number(upd.debt_uzs), JSON.stringify(parts)]);
       await client.query('COMMIT');
       res.json({ ok: true, debt_uzs: Number(upd.debt_uzs) });
+      require('../bot').notifyCustomer(c.id, `💵 To'lovingiz qabul qilindi: ${fmtSum(amount)} so'm\n` +
+        parts.map(p => `▫️ ${p.label} — ${fmtSum(p.amount)} so'm`).join('\n') + (note ? `\n📝 ${note}` : '')).catch(() => {});
     } catch (e) {
       await client.query('ROLLBACK');
       throw e;
@@ -553,6 +566,9 @@ router.patch('/customers/:id/debt', adminOnly, async (req, res, next) => {
       }
       await client.query('COMMIT');
       res.json({ ok: true, debt_uzs: newDebt });
+      if (delta !== 0) {
+        require('../bot').notifyCustomer(c.id, `✏️ Qarzingiz ${delta > 0 ? 'ko\'paytirildi: +' : 'kamaytirildi: −'}${fmtSum(Math.abs(delta))} so'm\n📝 ${reason}`).catch(() => {});
+      }
     } catch (e) {
       await client.query('ROLLBACK');
       throw e;
@@ -646,6 +662,7 @@ router.post('/customers/merge', adminOnly, async (req, res, next) => {
       const n = await mergeInto(client, keepId, ids, req.user.name);
       await client.query('COMMIT');
       res.json({ ok: true, merged: n });
+      if (n) require('../bot').notifyCustomer(keepId, '🔗 Sizning takrorlangan hisoblaringiz bitta hisobga birlashtirildi').catch(() => {});
     } catch (e) {
       await client.query('ROLLBACK').catch(() => {});
       throw e;
@@ -895,7 +912,7 @@ async function buildReport(period, value, res, filename) {
   const debts = (await q(`
     SELECT c.name, c.phone, c.debt_uzs,
       (SELECT coalesce(sum(-p.amount_uzs), 0) FROM customer_payments p
-        WHERE p.customer_id = c.id AND p.kind = 'payment' AND ${dateWhere('p')})
+        WHERE p.customer_id = c.id AND p.kind = 'payment' AND ${dateWhere('p')}) AS paid
     FROM customers c WHERE c.debt_uzs > 0 ORDER BY c.debt_uzs DESC`, [value])).rows;
   mk('Qarzlar', [
     { header: 'Xaridor', key: 'name', width: 25 },

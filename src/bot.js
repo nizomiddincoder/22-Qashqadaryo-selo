@@ -34,7 +34,8 @@ function portalButton(token, text) {
   const base = String(process.env.APP_URL || '').replace(/\/+$/, '');
   if (!base) return null;
   const url = base + '/?tk=' + encodeURIComponent(token);
-  return /^https:/.test(base) ? { reply_markup: { inline_keyboard: [[{ text, web_app: { url } }]] } } : { _url: url };
+  // style: 'success' — yashil tugma (eski Telegram ilovalarida oddiy rangda ko'rinadi)
+  return /^https:/.test(base) ? { reply_markup: { inline_keyboard: [[{ text, style: 'success', web_app: { url } }]] } } : { _url: url };
 }
 async function sendPortal(chatId, text, token, btnText, extraRow) {
   const b = portalButton(token, btnText);
@@ -58,11 +59,24 @@ async function notifyAdmin(text) {
     if (chat) await sendTo(chat, text);
   } catch (e) { console.error('notifyAdmin:', e.message); }
 }
+// Diler va xaridorga har bir xabar ostida o'z sahifasini ochadigan rangli tugma bo'ladi
 async function notifyDealer(dealerId, text) {
+  if (!process.env.BOT_TOKEN || !dealerId) return;
   try {
-    const d = (await q('SELECT tg_chat_id FROM dealers WHERE id = $1', [dealerId])).rows[0];
-    if (d && d.tg_chat_id) await sendTo(d.tg_chat_id, text);
+    const d = (await q('SELECT id, name, tg_chat_id FROM dealers WHERE id = $1 AND is_deleted = false', [dealerId])).rows[0];
+    if (d && d.tg_chat_id) await sendPortal(d.tg_chat_id, text, await sign({ role: 'dealer', id: d.id, name: d.name }), '📦 Sahifamda ko\'rish');
   } catch (e) { console.error('notifyDealer:', e.message); }
+}
+// Xaridorga xabar; oxirida hozirgi qarzi ham yoziladi
+async function notifyCustomer(customerId, text) {
+  if (!process.env.BOT_TOKEN || !customerId) return;
+  try {
+    const c = (await q('SELECT id, name, tg_chat_id, debt_uzs FROM customers WHERE id = $1', [customerId])).rows[0];
+    if (!c || !c.tg_chat_id) return;
+    const debt = Number(c.debt_uzs || 0);
+    const tail = debt > 0 ? `\n\n📕 Hozirgi qarzingiz: ${fmtUz(debt)} so'm` : '\n\n✅ Qarzingiz yo\'q';
+    await sendPortal(c.tg_chat_id, text + tail, await sign({ role: 'customer', id: c.id, name: c.name }), '🛍️ Sahifamda ko\'rish');
+  } catch (e) { console.error('notifyCustomer:', e.message); }
 }
 
 function receiptText(r) {
@@ -95,11 +109,8 @@ async function notifySale(r) {
 
 // Xaridorga o'z savdosi haqida shaxsiy xabar (xaridor botga /start bosgan bo'lsa)
 async function notifyCustomerSale(customerId, r) {
-  if (!process.env.BOT_TOKEN || !customerId) return;
-  try {
-    const c = (await q('SELECT tg_chat_id FROM customers WHERE id = $1', [customerId])).rows[0];
-    if (c && c.tg_chat_id) await sendTo(c.tg_chat_id, receiptText(r));
-  } catch (e) { console.error('notifyCustomerSale:', e.message); }
+  // Xaridorga yuboriladigan matnda ichki "eski nasiya" qatorlari o'rniga hozirgi qarz ko'rsatiladi
+  await notifyCustomer(customerId, receiptText({ ...r, old_debt_uzs: 0 }));
 }
 
 // Xodimga maosh harakati haqida shaxsiy xabar (xodim botga ulangan bo'lsa)
@@ -432,6 +443,8 @@ async function sendAdminPanel(m) {
       [{ text: '📦 Xomashyo kirimi', web_app: { url: base + '/?do=receipt' } }, { text: '🏭 Mahsulot tayyorlash', web_app: { url: base + '/?do=prod' } }]] } });
 }
 
+const adminFails = new Map(); // chatId -> { n, until }
+
 async function handleMessage(m) {
   if (m.contact) return handleContact(m);
   const text = (m.text || '').trim();
@@ -451,9 +464,19 @@ async function handleMessage(m) {
   if (text.startsWith('/admin')) {
     const pass = text.split(/\s+/)[1] || '';
     const { checkPin } = require('./auth');
+    const key = String(m.chat.id), now = Date.now();
+    let f = adminFails.get(key);
+    if (f && now > f.until) { adminFails.delete(key); f = null; }
+    if (f && f.n >= 5) return tg('sendMessage', { chat_id: m.chat.id, text: '❌ Juda ko\'p xato urinish. 10 daqiqadan keyin qayta urining' });
     const st = await getSettings();
-    const ok = (st.admin_password_hash && checkPin(pass, st.admin_password_hash)) || pass === (process.env.ADMIN_PASSWORD || 'admin123');
-    if (!ok) return tg('sendMessage', { chat_id: m.chat.id, text: '❌ Parol xato. Format: /admin <parol>' });
+    // Faqat hozirgi parol. Env'dagi boshlang'ich parol faqat parol hali bazaga yozilmagan bo'lsa ishlaydi.
+    const ok = st.admin_password_hash ? checkPin(pass, st.admin_password_hash)
+      : !!process.env.ADMIN_PASSWORD && pass === process.env.ADMIN_PASSWORD;
+    if (!ok) {
+      adminFails.set(key, { n: f ? f.n + 1 : 1, until: f ? f.until : now + 10 * 60 * 1000 });
+      return tg('sendMessage', { chat_id: m.chat.id, text: '❌ Parol xato. Format: /admin <parol>' });
+    }
+    adminFails.delete(key);
     await q('UPDATE settings SET admin_tg_chat_id = $1 WHERE id = 1', [String(m.chat.id)]);
     return tg('sendMessage', { chat_id: m.chat.id, text: '✅ Bu chat endi egasi chati: kirim, savdo va xodim xabarlari shu yerga keladi.' });
   }
@@ -499,6 +522,6 @@ function initBot() {
 }
 
 module.exports = {
-  initBot, notifySale, notifyCancel, notifySalary, notifyAdmin, notifyDealer, notifyEmployee, welcomeCustomer, sendTo, sendText, notifyCustomerSale,
+  initBot, notifySale, notifyCancel, notifySalary, notifyAdmin, notifyDealer, notifyCustomer, notifyEmployee, welcomeCustomer, sendTo, sendText, notifyCustomerSale,
   getBotUsername, handleMessage, handleCallback, fmtUz, fmtQty
 };

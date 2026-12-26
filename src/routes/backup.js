@@ -11,16 +11,16 @@ router.use(express.json({ limit: '120mb' }));
 /* Har bir jadval uchun aniq ustunlar. Import ham aynan shu tartibda yozadi,
    shuning uchun backup faylida ortiqcha/yetishmayotgan ustun muammo bo'lmaydi. */
 const TABLES = [
-  { name: 'sellers', columns: ['id', 'name', 'pin_hash', 'is_active', 'created_at', 'phone', 'pin_view', 'is_system', 'salary_amount', 'salary_currency', 'hired_at', 'tg_chat_id', 'salary_seen_at', 'tg_token'] },
+  { name: 'sellers', columns: ['id', 'name', 'pin_hash', 'is_active', 'created_at', 'phone', 'pin_view', 'is_system', 'salary_amount', 'salary_currency', 'hired_at', 'tg_chat_id', 'salary_seen_at', 'tg_token', 'last_login_at', 'staff_id'] },
   { name: 'products', columns: ['id', 'name', 'price', 'currency', 'image', 'image_mime', 'created_by', 'created_at', 'is_deleted', 'recipe_output', 'unit'], binary: ['image'] },
   { name: 'customers', columns: ['id', 'name', 'phone', 'first_seller_id', 'created_at', 'debt_uzs', 'tg_chat_id', 'tg_username', 'web_pin_hash'] },
-  { name: 'sales', columns: ['id', 'seller_id', 'customer_id', 'customer_name', 'total_uzs', 'usd_rate', 'is_cancelled', 'cancelled_by', 'cancelled_at', 'cancel_reason', 'reprint_count', 'created_at', 'payment_method', 'old_debt_uzs', 'receipt_script', 'due_date'] },
+  { name: 'sales', columns: ['id', 'seller_id', 'customer_id', 'customer_name', 'total_uzs', 'usd_rate', 'is_cancelled', 'cancelled_by', 'cancelled_at', 'cancel_reason', 'reprint_count', 'created_at', 'payment_method', 'old_debt_uzs', 'receipt_script', 'due_date', 'fin_id'] },
   { name: 'sale_items', columns: ['id', 'sale_id', 'product_id', 'product_name', 'qty', 'price_orig', 'currency', 'price_uzs', 'line_total_uzs', 'base_price_uzs', 'orig_qty'] },
   { name: 'sale_returns', columns: ['id', 'sale_id', 'sale_item_id', 'product_name', 'qty', 'amount_uzs', 'by_name', 'reason', 'created_at'] },
-  { name: 'customer_payments', columns: ['id', 'customer_id', 'amount_uzs', 'kind', 'note', 'by_name', 'debt_after_uzs', 'created_at'] },
+  { name: 'customer_payments', columns: ['id', 'customer_id', 'amount_uzs', 'kind', 'note', 'by_name', 'debt_after_uzs', 'created_at', 'parts'] },
   { name: 'employee_tx', columns: ['id', 'seller_id', 'type', 'amount_uzs', 'orig_amount', 'currency', 'usd_rate', 'note', 'by_name', 'created_at'] },
   { name: 'invites', columns: ['id', 'token', 'name', 'phone', 'salary_amount', 'salary_currency', 'created_by', 'used_by', 'used_at', 'expires_at', 'created_at'] },
-  { name: 'settings', columns: ['id', 'shop_name', 'shop_phone', 'usd_rate', 'jwt_secret', 'admin_password_hash', 'phone_1', 'phone_2', 'receipt_title', 'printer_mode', 'printer_host', 'printer_port', 'printer_share', 'printer_name', 'admin_tg_chat_id', 'attendance_token', 'work_hours_per_day', 'work_days_per_month', 'demo_seeded', 'base_overhead', 'base_prod_value'], single: true },
+  { name: 'settings', columns: ['id', 'shop_name', 'shop_phone', 'usd_rate', 'jwt_secret', 'admin_password_hash', 'phone_1', 'phone_2', 'receipt_title', 'printer_mode', 'printer_host', 'printer_port', 'printer_share', 'printer_name', 'admin_tg_chat_id', 'attendance_token', 'work_hours_per_day', 'work_days_per_month', 'demo_seeded', 'base_overhead', 'base_prod_value', 'lead_hook_key'], single: true },
   { name: 'branding', columns: ['id', 'logo', 'logo_mime', 'avatar', 'avatar_mime', 'v', 'admin_name'], binary: ['logo', 'avatar'] },
   { name: 'staff_users', columns: ['id', 'name', 'username', 'pass_hash', 'role', 'is_active', 'created_at'] },
   { name: 'dealers', columns: ['id', 'name', 'phone', 'tg_token', 'tg_chat_id', 'is_deleted', 'created_at', 'source'] },
@@ -37,7 +37,8 @@ const TABLES = [
   { name: 'leads', columns: ['id', 'name', 'phone', 'source', 'stage', 'note', 'amount_uzs', 'assigned_name', 'next_contact', 'customer_id', 'lost_reason', 'is_deleted', 'created_at', 'updated_at', 'closed_at', 'tg_chat_id', 'tg_username'] },
   { name: 'lead_log', columns: ['id', 'lead_id', 'from_stage', 'to_stage', 'by_name', 'created_at'] },
   { name: 'messages', columns: ['id', 'customer_id', 'lead_id', 'direction', 'text', 'by_name', 'is_read', 'created_at'] },
-  { name: 'expenses', columns: ['id', 'category', 'amount_uzs', 'note', 'spent_on', 'in_cost', 'by_name', 'created_at'] }
+  { name: 'expenses', columns: ['id', 'category', 'amount_uzs', 'note', 'spent_on', 'in_cost', 'by_name', 'created_at', 'fin_id'] },
+  { name: 'incomes', columns: ['id', 'category', 'amount_uzs', 'note', 'received_on', 'by_name', 'created_at', 'fin_id'] }
 ];
 
 const DATA_TABLES = TABLES.filter(t => !t.single);
@@ -112,12 +113,15 @@ router.post('/import', adminOnly, async (req, res, next) => {
     await client.query('BEGIN');
 
     // Joriy sessiya uzilib qolmasligi uchun eski maxfiy kalitni eslab qolamiz
-    const prevSecret = (await client.query('SELECT jwt_secret FROM settings WHERE id = 1')).rows[0];
+    const prevSecret = (await client.query('SELECT jwt_secret, lead_hook_key FROM settings WHERE id = 1')).rows[0];
     const keepSecret = prevSecret ? prevSecret.jwt_secret : null;
+    const keepHook = prevSecret ? prevSecret.lead_hook_key : null;
 
     // Barcha ma'lumot jadvallari tozalanadi (tranzaksiya ichida — xato bo'lsa hammasi qaytadi)
     await client.query(
       'TRUNCATE TABLE messages, expenses, lead_log, leads, sale_returns, branding, material_usage, batch_costs, product_costs, production_batches, attendance, product_materials, material_receipt_items, material_receipts, dealer_payments, materials, dealers, staff_users, employee_tx, invites, sale_items, sales, customer_payments, customers, products, sellers RESTART IDENTITY CASCADE');
+    // Eski backup fayllarida "kirimlar" bo'limi yo'q — bunda hozirgi yozuvlar o'chirilmaydi
+    if (data.tables.incomes) await client.query('TRUNCATE TABLE incomes RESTART IDENTITY');
 
     const imported = {};
     for (const t of DATA_TABLES) {
@@ -138,7 +142,9 @@ router.post('/import', adminOnly, async (req, res, next) => {
     if (!imported.settings) imported.settings = 1;
 
     // ID'lar to'qnashmasligi uchun ketma-ketliklar tiklanadi
-    for (const t of DATA_TABLES.filter(x => !x.noId)) {
+    // Eski faylda lead webhook kaliti bo'lmasa — hozirgisi saqlanadi
+    if (keepHook) await client.query('UPDATE settings SET lead_hook_key = coalesce(lead_hook_key, $1) WHERE id = 1', [keepHook]);
+    for (const t of DATA_TABLES.filter(x => !x.noId && (x.name !== 'incomes' || data.tables.incomes))) {
       await client.query(
         `SELECT setval(pg_get_serial_sequence('${t.name}', 'id'),
            coalesce((SELECT max(id) FROM ${t.name}), 0) + 1, false)`);

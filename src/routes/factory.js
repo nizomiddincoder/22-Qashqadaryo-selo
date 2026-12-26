@@ -6,9 +6,11 @@ const QRCode = { toString: (...a) => require('qrcode').toString(...a) };
 const { pool, q, getSettings } = require('../db');
 const { middleware, hashPin } = require('../auth');
 const bot = require('../bot');
-const { monthAccrual } = require('../attendance');
+const { monthAccrual, scanAttendance } = require('../attendance');
 const { buildQrPdf } = require('../qrpdf');
 const { overheadRate } = require('../overhead');
+const { loadDebts } = require('../debt-alloc');
+const { buildStatement, fillWorkbook, buildPdf } = require('../dealer-report');
 
 const adminOnly = middleware('admin');
 const adminOrWh = middleware(['admin', 'warehouse', 'finance']); // moliyachi ham omborchi kabi ombor kirimini yozadi
@@ -173,7 +175,7 @@ router.delete('/dealers/:id', adminOnly, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-async function loadReceipts(where, params, withPrices) {
+async function loadReceipts(where, params, withPrices, all) {
   const { rows } = await q(`
     SELECT r.id, r.dealer_id, d.name AS dealer_name, r.note, r.by_name, r.by_role, r.status,
       ${fmtT('r.created_at')} AS t,
@@ -181,7 +183,7 @@ async function loadReceipts(where, params, withPrices) {
         'qty', i.qty, 'unit_price', i.unit_price_uzs) ORDER BY i.id)
         FROM material_receipt_items i JOIN materials m ON m.id = i.material_id WHERE i.receipt_id = r.id) AS items
     FROM material_receipts r JOIN dealers d ON d.id = r.dealer_id
-    ${where} ORDER BY r.id DESC LIMIT 300`, params);
+    ${where} ORDER BY r.id DESC ${all ? '' : 'LIMIT 300'}`, params);
   return rows.map(r => {
     const items = (r.items || []).map(i => ({
       id: i.id, material_id: i.material_id, name: i.name, unit: i.unit, qty: num(i.qty),
@@ -196,11 +198,35 @@ async function loadReceipts(where, params, withPrices) {
   });
 }
 
+// Diler bilan oldi-berdi hisoboti: ?from=YYYY-MM-DD&to=YYYY-MM-DD (bo'sh bo'lsa cheklovsiz)
+router.get('/dealers/:id/report.:fmt', adminOnly, async (req, res, next) => {
+  try {
+    const d = (await q('SELECT id, name FROM dealers WHERE id = $1', [req.params.id])).rows[0];
+    if (!d) throw new Error('Diler topilmadi');
+    const day = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
+    const receipts = await loadReceipts('WHERE r.dealer_id = $1', [d.id], true, true);
+    const pays = (await q(`SELECT id, amount_uzs, note, ${fmtT('created_at')} AS t FROM dealer_payments WHERE dealer_id = $1`, [d.id])).rows;
+    const s = buildStatement(receipts, pays.map(p => ({ id: p.id, t: p.t, amount: num(p.amount_uzs), note: p.note || '' })),
+      day(req.query.from), day(req.query.to));
+    const isPdf = req.params.fmt === 'pdf';
+    res.setHeader('Content-Disposition', `attachment; filename="diler-${d.id}.${isPdf ? 'pdf' : 'xlsx'}"`);
+    if (isPdf) {
+      res.setHeader('Content-Type', 'application/pdf');
+      return res.send(buildPdf(d.name, (await getSettings()).shop_name, s));
+    }
+    const wb = new (require('exceljs').Workbook)();
+    fillWorkbook(wb, d.name, s);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    await wb.xlsx.write(res);
+    res.end();
+  } catch (e) { next(e); }
+});
+
 router.get('/dealers/:id', adminOnly, async (req, res, next) => {
   try {
     const d = (await q('SELECT id, name, phone, tg_token, tg_chat_id IS NOT NULL AS linked FROM dealers WHERE id = $1', [req.params.id])).rows[0];
     if (!d) throw new Error('Diler topilmadi');
-    const receipts = await loadReceipts('WHERE r.dealer_id = $1', [d.id], true);
+    const receipts = await loadReceipts('WHERE r.dealer_id = $1', [d.id], true, true);
     const pays = (await q(`SELECT id, amount_uzs, note, by_name, ${fmtT('created_at')} AS t FROM dealer_payments WHERE dealer_id = $1 ORDER BY id DESC`, [d.id])).rows;
     const bought = receipts.filter(r => r.status === 'priced').reduce((a, r) => a + r.total, 0);
     const paid = pays.reduce((a, p) => a + num(p.amount_uzs), 0);
@@ -216,7 +242,7 @@ router.post('/dealers/:id/payments', adminOnly, async (req, res, next) => {
   try {
     const amount = Math.round(Number(req.body.amount));
     if (!(amount > 0)) throw new Error('Summani kiriting');
-    const d = (await q('SELECT id, name FROM dealers WHERE id = $1 AND is_deleted = false', [req.params.id])).rows[0];
+    const d = (await q('SELECT id, name, tg_chat_id FROM dealers WHERE id = $1 AND is_deleted = false', [req.params.id])).rows[0];
     if (!d) throw new Error('Diler topilmadi');
     const note = cleanText(req.body.note, 200) || null;
     await q('INSERT INTO dealer_payments (dealer_id, amount_uzs, note, by_name) VALUES ($1, $2, $3, $4)', [d.id, amount, note, req.user.name]);
@@ -226,7 +252,7 @@ router.post('/dealers/:id/payments', adminOnly, async (req, res, next) => {
     const bal = num(sum.bought) - num(sum.paid);
     bot.notifyDealer(d.id, `💸 Sizga to'lov qilindi: ${bot.fmtUz(amount)} so'm` + (note ? `\n📝 ${note}` : '') +
       `\n${bal > 0 ? '📕 Qolgan qarz: ' + bot.fmtUz(bal) + " so'm" : bal < 0 ? '💼 Oldindan to\'langan: ' + bot.fmtUz(-bal) + " so'm" : '✅ Hisob-kitob to\'liq yopildi'}`).catch(() => {});
-    res.json({ ok: true, balance: bal });
+    res.json({ ok: true, balance: bal, notified: !!(d.tg_chat_id && process.env.BOT_TOKEN) });
   } catch (e) { next(e); }
 });
 
@@ -286,6 +312,7 @@ router.post('/receipts', adminOrWh, async (req, res, next) => {
       bot.notifyDealer(dealerId, `📦 Yangi kirim #${rec.id}\n${itemsText(view)}\n💰 Jami: ${bot.fmtUz(total)} so'm`).catch(() => {});
     } else {
       bot.notifyAdmin(`📥 Yangi xomashyo kirimi #${rec.id}\n🚚 Diler: ${dealer.name}\n👷 Kiritdi: ${req.user.name}\n${itemsText(view)}\n\n💰 Narxlarni kiriting: Xomashyo → Kirimlar`).catch(() => {});
+      bot.notifyDealer(dealerId, `📦 Kirim #${rec.id} qabul qilindi\n${itemsText(view)}\n\n⏳ Narx hali to'liq kiritilmagan`).catch(() => {});
     }
     res.json({ ok: true, id: rec.id, status: allPriced ? 'priced' : 'pricing' });
   } catch (e) {
@@ -338,8 +365,10 @@ router.put('/receipts/:id/prices', adminOnly, async (req, res, next) => {
 
 router.delete('/receipts/:id', adminOnly, async (req, res, next) => {
   try {
+    const old = (await loadReceipts('WHERE r.id = $1', [req.params.id], true))[0];
     await q('DELETE FROM material_receipts WHERE id = $1', [req.params.id]);
     res.json({ ok: true });
+    if (old) bot.notifyDealer(old.dealer_id, `🗑 Kirim #${old.id} bekor qilindi (${old.t})\n${itemsText(old.items)}` + (old.status === 'priced' ? `\n💰 Summa: ${bot.fmtUz(old.total)} so'm` : '')).catch(() => {});
   } catch (e) { next(e); }
 });
 
@@ -801,6 +830,18 @@ router.get('/me/feed', empAuth, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Xodim o'z sahifasidagi «Davomat» tugmasi bilan QR ni skanerladi (sahifaga kirgan — PIN so'ralmaydi)
+router.post('/me/attendance/scan', empAuth, async (req, res, next) => {
+  try {
+    const st = await getSettings();
+    if (!req.body.token || req.body.token !== st.attendance_token) throw new Error('Bu davomat QR kodi emas yoki eskirgan. Rahbaringizdan yangi QR kodni so\'rang.');
+    if (!['in', 'out'].includes(req.body.action)) throw new Error('QR kod noto\'g\'ri. «KIRISH» yoki «CHIQISH» QR kodini skanerlang.');
+    const s = (await q('SELECT id, name, is_active FROM sellers WHERE id = $1', [req.empId])).rows[0];
+    if (!s || !s.is_active) throw new Error('Hisobingiz o\'chirilgan');
+    res.json(await scanAttendance(s, req.body.action));
+  } catch (e) { next(e); }
+});
+
 router.get('/me/attendance', empAuth, async (req, res, next) => {
   try {
     const a = await monthAccrual(req.empId, curMonth());
@@ -924,8 +965,21 @@ router.get('/portal/customer', customerOnly, async (req, res, next) => {
       FROM sales v WHERE v.customer_id = $1 ORDER BY v.id DESC LIMIT 100`, [c.id])).rows;
     const pays = (await q(`SELECT id, amount_uzs, kind, note, debt_after_uzs, ${fmtT('created_at')} AS t
       FROM customer_payments WHERE customer_id = $1 ORDER BY id DESC LIMIT 100`, [c.id])).rows;
+    // Bergan pullar: qachon, qancha va qaysi qarz uchun
+    const nasiya = (await q(`
+      SELECT v.id, v.total_uzs, v.created_at,
+        (SELECT string_agg(i.product_name || ' ×' || i.qty, ', ' ORDER BY i.id) FROM sale_items i WHERE i.sale_id = v.id AND i.qty > 0) AS items
+      FROM sales v WHERE v.customer_id = $1 AND v.payment_method = 'nasiya' AND v.is_cancelled = false ORDER BY v.created_at, v.id`, [c.id])).rows;
+    const moves = (await q(`SELECT id, amount_uzs, kind, note, debt_after_uzs, created_at, ${fmtT('created_at')} AS t
+      FROM customer_payments WHERE customer_id = $1 ORDER BY id`, [c.id])).rows;
+    const { open, payments: parts } = await loadDebts(q, c.id, c.debt_uzs);
+    const paid = moves.filter(m => m.kind === 'payment').reverse().map(m => ({
+      id: m.id, t: m.t, amount: -num(m.amount_uzs), note: m.note || '', debt_after: num(m.debt_after_uzs), parts: parts.get(m.id) || []
+    }));
     res.json({
       name: c.name, phone: c.phone || '', debt: num(c.debt_uzs),
+      open, paid, paid_total: paid.reduce((a, p) => a + p.amount, 0),
+      debts: nasiya.slice().reverse().map(s => ({ id: s.id, t: new Date(s.created_at).toLocaleString('sv-SE', { timeZone: TZ }).slice(0, 16), total: num(s.total_uzs), items: s.items || '' })),
       total_spent: sales.filter(s => !s.is_cancelled).reduce((a, s) => a + num(s.total_uzs), 0),
       sales: sales.map(s => ({ id: s.id, total: num(s.total_uzs), method: s.payment_method, cancelled: s.is_cancelled, t: s.t, items: s.items || [] })),
       payments: pays.map(p => ({ id: p.id, amount: num(p.amount_uzs), kind: p.kind, note: p.note || '', debt_after: num(p.debt_after_uzs), t: p.t }))

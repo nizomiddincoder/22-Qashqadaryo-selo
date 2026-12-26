@@ -42,6 +42,21 @@ async function markAttendance(sellerId, kind) {
 
 const hhmm = d => new Date(d).toLocaleTimeString('sv-SE', { timeZone: TZ }).slice(0, 5);
 
+// QR skanerlanganda: belgilaydi, xodimga botdan xabar beradi va ekranga chiqadigan javobni qaytaradi. s: { id, name }
+async function scanAttendance(s, kind) {
+  const k = await markAttendance(s.id, kind);
+  const bot = require('./bot');
+  if (k.action === 'already_in') return { ok: false, name: s.name, text: `Siz allaqachon ishdasiz (keldingiz: ${hhmm(k.since)}). Ketayotganda «CHIQISH» QR kodini skanerlang.` };
+  if (k.action === 'no_in') return { ok: false, name: s.name, text: 'Ishga kelganingiz belgilanmagan. Avval «KIRISH» QR kodini skanerlang.' };
+  if (k.action === 'in') {
+    bot.notifyEmployee(s.id, `✅ ${s.name}, ishga keldingiz!\n🕒 ${hhmm(k.at)}`).catch(() => {});
+    return { ok: true, action: 'in', name: s.name, time: hhmm(k.at), text: 'Ishga keldingiz. Ish kuningiz muvaffaqiyatli o\'tsin!' };
+  }
+  const hh = Math.floor(k.hours), mi = Math.round((k.hours - hh) * 60);
+  bot.notifyEmployee(s.id, `👋 ${s.name}, ishdan ketdingiz.\n🕒 ${hhmm(k.since)} → ${hhmm(k.at)} · ${hh} soat ${mi} daqiqa`).catch(() => {});
+  return { ok: true, action: 'out', name: s.name, time: hhmm(k.at), text: `Ishdan ketdingiz. Keldi: ${hhmm(k.since)} → Ketdi: ${hhmm(k.at)}. Ishlagan vaqt: ${hh} soat ${mi} daqiqa.` };
+}
+
 /* Oy bo'yicha hisob: har kun ulushi = min(soat / ish kuni soati, 1);
    oylik = oylik maosh (so'mda) / ish kunlari * ulushlar yig'indisi.
    Chiqishi belgilanmagan o'tgan kun — to'liq kun deb olinadi (belgi bilan); bugungi ochiq kun hisobga olinmaydi. */
@@ -81,4 +96,4 @@ async function monthAccrual(sellerId, month) {
     days, worked_days: days.length, units: Math.round(units * 100) / 100, accrued_uzs: accrued };
 }
 
-module.exports = { toggleAttendance, markAttendance, monthAccrual, hhmm, TZ };
+module.exports = { toggleAttendance, markAttendance, scanAttendance, monthAccrual, hhmm, TZ };

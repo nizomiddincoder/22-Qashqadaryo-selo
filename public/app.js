@@ -381,6 +381,63 @@ function amountModal(opts = {}) {
   });
 }
 
+/* Qarz to'lovi: qaysi mahsulot uchun qancha olingani belgilanadi.
+   Qaytaradi: { parts: [{ key, amount }], note } yoki null. */
+function payDebtModal(name, d) {
+  return new Promise(resolve => {
+    openModal('<h3>To\'lov qayd etish</h3><div class="muted sm">' + esc(name) + ' · jami qarz: ' + esc(dualMoney(d.debt_uzs)) + '</div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:14px 0 4px"><b>Qaysi mahsulot uchun pul oldingiz?</b>' +
+      '<div class="seg" id="pdCur" style="flex:none"><button class="on" data-c="UZS">so\'m</button><button data-c="USD">$</button></div></div>' +
+      '<div style="max-height:45vh;overflow-y:auto">' + d.items.map((x, i) =>
+        '<div class="li-row" style="flex-wrap:wrap;gap:8px"><label style="display:flex;gap:10px;align-items:center;flex:1 1 200px;cursor:pointer"><input type="checkbox" data-pc="' + i + '" style="width:20px;height:20px;flex:none">' +
+        '<span><b>' + esc(x.label) + '</b><span class="muted sm" style="display:block">' + [x.sub, x.t].filter(Boolean).map(esc).join(' · ') + '</span>' +
+        '<span class="sm" style="display:block;color:var(--danger-strong)">Qolgan qarz: ' + money(x.left) + '</span></span></label>' +
+        '<input class="inp num" data-pa="' + i + '" inputmode="decimal" autocomplete="off" placeholder="Summa" aria-label="' + esc(x.label) + ' uchun summa" style="width:140px;text-align:right"></div>').join('') + '</div>' +
+      '<div style="display:flex;justify-content:space-between;margin-top:12px"><b>Jami olindi</b><b class="num" id="pdSum">0 so\'m</b></div>' +
+      '<div style="display:flex;justify-content:space-between"><span class="muted sm">Shundan keyin qarz</span><span class="num sm" id="pdLeft"></span></div>' +
+      '<label class="lbl">Izoh (ixtiyoriy)</label><input class="inp" id="pdNote" placeholder="Masalan: naqd berdi">' +
+      '<div class="modal-btns"><button class="btn ghost" id="pdNo">Bekor qilish</button><button class="btn" id="pdYes">Qayd etish</button></div>', true);
+    let cur = 'UZS';
+    const box = i => document.querySelector('[data-pc="' + i + '"]'), inp = i => document.querySelector('[data-pa="' + i + '"]');
+    const uzs = i => {
+      const n = fnum(inp(i).value), left = d.items[i].left;
+      if (cur !== 'USD') return Math.round(n);
+      const u = Math.round(n * USD_RATE);
+      return Math.abs(u - left) <= USD_RATE * 0.01 ? left : u;   // sentgacha yaxlitlash farqi — to'liq to'lov
+    };
+    const show = v => cur === 'USD' ? usdOf(v).toFixed(2) : fmt(v);
+    const upd = () => {
+      let sum = 0;
+      d.items.forEach((x, i) => { const u = uzs(i); sum += u; inp(i).style.borderColor = u > x.left ? 'var(--danger)' : ''; });
+      $('pdSum').textContent = money(sum);
+      $('pdLeft').textContent = money(Math.max(0, d.debt_uzs - sum));
+    };
+    d.items.forEach((x, i) => {
+      box(i).onchange = () => { inp(i).value = box(i).checked ? show(x.left) : ''; upd(); if (box(i).checked) inp(i).select(); };
+      inp(i).oninput = () => { box(i).checked = fnum(inp(i).value) > 0; upd(); };
+    });
+    $('pdCur').onclick = e => {
+      const b = e.target.closest('[data-c]'); if (!b || b.dataset.c === cur) return;
+      if (b.dataset.c === 'USD' && !(USD_RATE > 0)) return toast('USD kursi belgilanmagan');
+      const vals = d.items.map((x, i) => uzs(i));
+      cur = b.dataset.c;
+      vals.forEach((v, i) => { inp(i).value = v > 0 ? show(v) : ''; });
+      $('pdCur').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      upd();
+    };
+    upd();
+    const done = v => { closeModal(); resolve(v); };
+    $('pdNo').onclick = () => done(null);
+    $('pdYes').onclick = () => {
+      const over = d.items.find((x, i) => uzs(i) > x.left);
+      if (over) return toast(over.label + ': summa qolgan qarzdan katta');
+      const parts = d.items.map((x, i) => ({ key: x.key, amount: uzs(i) })).filter(p => p.amount > 0);
+      if (!parts.length) return toast('Mahsulotni belgilang va summasini yozing');
+      done({ parts, note: $('pdNote').value.trim() });
+    };
+  });
+}
+
 /* ===== Kirish ===== */
 function saveLogin(d) {
   TOKEN = d.token;
@@ -2494,7 +2551,7 @@ async function remindAllDebtors() {
 }
 
 /* ===== Xaridor tarixi va qarz boshqaruvi ===== */
-const DEBT_KIND_LABELS = { payment: 'Qarz to\'lovi', cancel: 'Chek bekor qilindi', adjust: 'Tuzatish' };
+const DEBT_KIND_LABELS = { payment: 'Qarz to\'lovi', cancel: 'Chek bekor qilindi', return: 'Mahsulot qaytarildi', adjust: 'Tuzatish' };
 
 async function openCustomerHistory(id, onChange) {
   let d;
@@ -2527,7 +2584,8 @@ async function openCustomerHistory(id, onChange) {
     '<div class="panel" style="max-height:230px;overflow-y:auto;background:var(--soft2);padding:4px 14px">' +
     (d.payments.length ? d.payments.map(p =>
       '<div class="li-row"><div><b>' + (DEBT_KIND_LABELS[p.kind] || p.kind) + '</b> · <span class="num">' + p.t + '</span>' +
-      '<div class="muted sm">' + esc(p.by_name) + (p.note ? ' · ' + esc(p.note) : '') + ' · qoldi: ' + fmt(p.debt_after_uzs) + '</div></div>' +
+      '<div class="muted sm">' + esc(p.by_name) + (p.note ? ' · ' + esc(p.note) : '') + ' · qoldi: ' + fmt(p.debt_after_uzs) + '</div>' +
+      p.parts.map(x => '<div class="muted sm">↳ ' + esc(x.label) + ': <b class="num">' + fmt(x.amount) + '</b></div>').join('') + '</div>' +
       '<b class="num" style="color:' + (p.amount_uzs < 0 ? 'var(--success-strong)' : 'var(--danger-strong)') + '">' + (p.amount_uzs > 0 ? '+' : '') + fmt(p.amount_uzs) + '</b></div>'
     ).join('') : '<div class="muted" style="padding:10px 0">Harakat yo\'q</div>') + '</div>' +
     '<div style="height:14px"></div>' +
@@ -2538,16 +2596,12 @@ async function openCustomerHistory(id, onChange) {
   if (salesBox) salesBox.onclick = e => { const r = e.target.closest('[data-view]'); if (r) saleDetail(+r.dataset.view); };
   $('chPay').onclick = async () => {
     if (c.debt_uzs <= 0) return toast('Bu xaridorning qarzi yo\'q');
-    const r = await amountModal({
-      title: 'To\'lov qayd etish', text: 'Jami qarz: ' + dualMoney(c.debt_uzs),
-      amountLabel: 'To\'lov summasi', okText: 'Qayd etish',
-      note: true, noteLabel: 'Izoh (ixtiyoriy)', notePlaceholder: 'Masalan: qisman to\'ladi'
-    });
+    let debts;
+    try { debts = await api('/customers/' + id + '/debts'); } catch (e) { return toast(e.message); }
+    const r = await payDebtModal(c.name, debts);
     if (!r) return;
-    // USD ni so'mga aylantirganda yaxlitlash qarzdan biroz oshsa — to'liq to'lov deb olamiz
-    const amount = Math.min(r.uzs, c.debt_uzs);
     try {
-      const res = await api('/customers/' + id + '/pay-debt', { method: 'POST', body: { amount, note: r.note } });
+      const res = await api('/customers/' + id + '/pay-debt', { method: 'POST', body: r });
       toast("To'lov qayd etildi. Qolgan qarz: " + fmt(res.debt_uzs), true);
       openCustomerHistory(id, onChange);
       if (onChange) onChange();
@@ -2798,7 +2852,7 @@ async function renderEmployee() {
     scriptBtnHtml() + themeBtnHtml() +
     '<button class="icon-btn danger" id="btnLogout" title="Chiqish" aria-label="Chiqish">' + icon('logout') + '</button>' +
     '</div></header>' +
-    '<div class="wrap" id="empWrap">' +
+    '<div class="wrap" id="empWrap">' + attBtnHtml() +
 
     // Berilgan summa (hisoblangan oylik ko'rsatilmaydi)
     '<div class="emp-hero ok">' +
@@ -2817,7 +2871,9 @@ async function renderEmployee() {
       : '<div class="empty">' + icon('wallet') + 'Hali yozuv yo\'q</div>') +
     '</div></div>';
 
-  document.getElementById('btnRefresh').onclick = renderEmployee;
+  const reload = async () => { await renderEmployee(); await fEmpExtra(); };
+  bindAtt(reload);
+  document.getElementById('btnRefresh').onclick = reload;
   document.getElementById('btnLogout').onclick = confirmLogout;
   // Xabarlarni o'qildi deb belgilaymiz
   if (d.unread > 0) api('/me/seen', { method: 'POST' }).catch(() => {});

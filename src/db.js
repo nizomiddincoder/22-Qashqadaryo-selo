@@ -93,6 +93,8 @@ async function initDb() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     )`);
   await q(`CREATE INDEX IF NOT EXISTS customer_payments_cust_idx ON customer_payments (customer_id, id)`);
+  // To'lov qaysi mahsulot(lar) uchun olingani — JSON matn: [{key, label, amount}]
+  await q(`ALTER TABLE customer_payments ADD COLUMN IF NOT EXISTS parts TEXT`);
   // Migratsiyalar (eski bazalar uchun ham ishlaydi)
   await q(`ALTER TABLE customers ADD COLUMN IF NOT EXISTS phone TEXT`);
   await q(`ALTER TABLE customers ADD COLUMN IF NOT EXISTS debt_uzs BIGINT NOT NULL DEFAULT 0`);

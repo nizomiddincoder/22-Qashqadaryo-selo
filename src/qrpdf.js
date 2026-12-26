@@ -72,4 +72,4 @@ async function buildQrPdf({ title, subtitle, shop, url, botName, color, steps })
   return Buffer.from(pdf, 'latin1');
 }
 
-module.exports = { buildQrPdf };
+module.exports = { buildQrPdf, width, esc };

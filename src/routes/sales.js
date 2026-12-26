@@ -2,7 +2,7 @@ const router = require('express').Router();
 const { pool, q, getSettings } = require('../db');
 const { middleware } = require('../auth');
 const { broadcast } = require('../ws');
-const { notifySale, notifyCancel, notifyCustomerSale } = require('../bot');
+const { notifySale, notifyCancel, notifyCustomerSale, notifyCustomer, fmtUz } = require('../bot');
 const { cleanName, cleanPhone, getOrCreateForSale } = require('../customers');
 
 const anyAuth = middleware();
@@ -338,6 +338,9 @@ router.post('/:id/return', anyAuth, async (req, res, next) => {
     }
     await client.query('COMMIT');
     res.json({ ok: true, amount, all_returned: left === 0 });
+    if (s.customer_id) {
+      notifyCustomer(s.customer_id, `↩️ Chek #${String(s.id).padStart(6, '0')} dan mahsulot qaytarildi\n💰 Qaytarilgan summa: ${fmtUz(amount)} so'm` + (reason ? `\n📝 Sabab: ${reason}` : '')).catch(() => {});
+    }
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
     next(e);
@@ -346,29 +349,40 @@ router.post('/:id/return', anyAuth, async (req, res, next) => {
 
 // Sotuvchi faqat o'z savdosini, admin xohlagan savdoni bekor qiladi
 router.post('/:id/cancel', anyAuth, async (req, res, next) => {
+  const client = await pool.connect();
+  const reason = String(req.body.reason || '').trim().slice(0, 200) || null;
+  let s, byName;
   try {
-    const { rows } = await q('SELECT * FROM sales WHERE id = $1', [req.params.id]);
-    const s = rows[0];
+    await client.query('BEGIN');
+    // FOR UPDATE: bir vaqtda kelgan ikkinchi so'rov kutadi va qarz ikki marta ayirilmaydi
+    s = (await client.query('SELECT * FROM sales WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
     if (!s) throw new Error('Savdo topilmadi');
     if (s.is_cancelled) throw new Error('Bu savdo allaqachon bekor qilingan');
     if (req.user.role === 'seller' && s.seller_id !== req.user.id) throw new Error('Faqat o\'z savdongizni bekor qila olasiz');
-    const byName = req.user.role === 'admin' ? 'Admin' : req.user.name;
-    await q('UPDATE sales SET is_cancelled = true, cancelled_by = $1, cancelled_at = now(), cancel_reason = $2 WHERE id = $3',
-      [byName, String(req.body.reason || '').trim().slice(0, 200) || null, s.id]);
+    byName = req.user.role === 'admin' ? 'Admin' : req.user.name;
+    await client.query('UPDATE sales SET is_cancelled = true, cancelled_by = $1, cancelled_at = now(), cancel_reason = $2 WHERE id = $3',
+      [byName, reason, s.id]);
     // Nasiya savdo bekor qilinsa — qarzdan ham yechiladi va tarixga yoziladi
     if (s.payment_method === 'nasiya' && s.customer_id && Number(s.total_uzs) > 0) {
-      const upd = await q('UPDATE customers SET debt_uzs = GREATEST(debt_uzs - $1, 0) WHERE id = $2 RETURNING debt_uzs',
+      const upd = await client.query('UPDATE customers SET debt_uzs = GREATEST(debt_uzs - $1, 0) WHERE id = $2 RETURNING debt_uzs',
         [Number(s.total_uzs), s.customer_id]);
       if (upd.rows[0]) {
-        await q(`INSERT INTO customer_payments (customer_id, amount_uzs, kind, note, by_name, debt_after_uzs)
+        await client.query(`INSERT INTO customer_payments (customer_id, amount_uzs, kind, note, by_name, debt_after_uzs)
           VALUES ($1, $2, 'cancel', $3, $4, $5)`,
-          [s.customer_id, -Number(s.total_uzs), 'Chek #' + s.id + ' bekor qilindi' + (req.body.reason ? ' (' + String(req.body.reason).slice(0, 150) + ')' : ''), byName, Number(upd.rows[0].debt_uzs)]);
+          [s.customer_id, -Number(s.total_uzs), 'Chek #' + s.id + ' bekor qilindi' + (reason ? ' (' + reason.slice(0, 150) + ')' : ''), byName, Number(upd.rows[0].debt_uzs)]);
       }
     }
-    const receipt = await buildReceipt(s.id);
-    notifyCancel(receipt, byName, req.body.reason).catch(() => {});
-    res.json({ ok: true });
-  } catch (e) { next(e); }
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    return next(e);
+  } finally { client.release(); }
+
+  res.json({ ok: true });
+  if (s.customer_id) {
+    notifyCustomer(s.customer_id, `❌ Chek #${String(s.id).padStart(6, '0')} bekor qilindi\n💰 Summa: ${fmtUz(Number(s.total_uzs))} so'm` + (reason ? `\n📝 Sabab: ${reason}` : '')).catch(() => {});
+  }
+  buildReceipt(s.id).then(r => notifyCancel(r, byName, reason)).catch(e => console.error('Bekor qilish xabari:', e.message));
 });
 
 module.exports = router;
