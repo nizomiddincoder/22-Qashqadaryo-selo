@@ -286,7 +286,7 @@ FTABS.expenses = async function (el) {
    ========================================================== */
 let F_WH_Q = '', F_WH_SUB = 'all';
 FTABS.warehouse = async function (el) {
-  const [m, p, fin] = await Promise.all([api('/materials'), api('/products'), api('/finance/summary?period=today').catch(() => null)]);
+  const [m, p] = await Promise.all([api('/materials'), api('/products')]);
   const mats = m.materials;
   const prods = p.products.filter(x => x.stock !== null);   // faqat ishlab chiqariladigan (retseptli) mahsulotlar
   const LOW = 5;
@@ -303,12 +303,11 @@ FTABS.warehouse = async function (el) {
   el.innerHTML = pageHead('Ombor', 'Xomashyo va tayyor mahsulot qoldig\'i',
     '<button class="btn ghost" id="whProdBtn" title="Tayyor mahsulotni omborga kirim qilish — retsept bo\'yicha granula (xomashyo) ombordan ayriladi">' + icon('sparkle', 's') + 'Mahsulot kirimi</button>' +
     '<button class="btn" id="whRecBtn" title="Xomashyoni omborga kirim qilish">' + icon('download', 's') + 'Xomashyo kirimi</button>') +
-    '<div class="emp-hero ok"><div class="eh-top">' + icon('wallet') + '<span>Ombordagi jami summa</span></div>' +
-    '<div class="eh-val num">' + fmt(matVal + prodVal) + ' so\'m</div>' +
-    '<div class="eh-sub num">Xomashyo ' + fmt(matVal) + ' + tayyor mahsulot ' + fmt(prodVal) + ' (sotuv narxida)</div></div>' +
-    // Mijozlar qarzi: ombor summasiga aralashtirilmaydi, yonida alohida va birga ko'rsatiladi
-    (fin ? '<div class="stat-cards"><div class="scard"><div class="sc-l">Mijozlar qarzi</div><div class="sc-v num" style="color:var(--danger-strong)">' + fmt(fin.customers_debt) + '</div><div class="sc-s">so\'m · mijozlardan olinadigan pul</div></div>' +
-      '<div class="scard"><div class="sc-l">Ombor + mijozlar qarzi</div><div class="sc-v num" style="color:var(--success-strong)">' + fmt(matVal + prodVal + fin.customers_debt) + '</div><div class="sc-s">so\'m · hammasi birga</div></div></div>' : '') +
+    // Chapda jami summa, o'ngda u nimadan yig'ilgani
+    '<div class="emp-hero ok wh-hero"><div><div class="eh-top">' + icon('wallet') + '<span>Ombordagi jami summa</span></div>' +
+    '<div class="eh-val num">' + fmt(matVal + prodVal) + ' so\'m</div></div>' +
+    '<div class="wh-parts"><div><span>Xomashyo</span><b class="num">' + fmt(matVal) + ' so\'m</b></div>' +
+    '<div><span>Tayyor mahsulot <small>(sotuv narxida)</small></span><b class="num">' + fmt(prodVal) + ' so\'m</b></div></div></div>' +
     '<div class="stat-cards">' + cards + '</div>' +
     '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0">' +
     '<div class="seg" id="whSeg">' + [['all', 'Hammasi'], ['mat', 'Xomashyo'], ['prod', 'Tayyor mahsulot']].map(s => '<button data-s="' + s[0] + '" class="' + (F_WH_SUB === s[0] ? 'on' : '') + '">' + s[1] + '</button>').join('') + '</div>' +
