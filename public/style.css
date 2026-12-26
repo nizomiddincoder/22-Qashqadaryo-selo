@@ -1237,6 +1237,14 @@ body.ai-page .ai-fab,body.ai-page #adminContent{display:none}
 .wh-parts small { font-size: 12px; opacity: .85; }
 @media (max-width: 640px) { .wh-parts { flex: 1 1 100%; } }
 
+/* Ombor kartalari — bosiladigan */
+.wh-card { width: 100%; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.wh-card .sc-l { display: flex; justify-content: space-between; gap: 8px; }
+.wh-go { color: var(--primary); font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0; white-space: nowrap; }
+.wh-card:hover, .wh-card:focus-visible { border-color: var(--primary); outline: none; }
+.wh-card.on { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
+#whBody { scroll-margin: 70px 0 90px; }
+
 /* Diler oynasi: tugmalar chapda, hisobot o'ngda; ostida sana filtri */
 .dl-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 12px; }
 .dl-grp { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
