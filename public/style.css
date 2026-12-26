@@ -1223,6 +1223,23 @@ body.ai-page .ai-fab,body.ai-page #adminContent{display:none}
   .chat-back{display:inline-flex}
 }
 
+/* To'lov turi: to'rtta tugma tor joyga ham sig'adi */
+.seg.pos-pay, #paySel { display: flex; width: 100%; }
+.seg.pos-pay button, #paySel button { flex: 1 1 auto; min-width: 0; padding-inline: 6px; gap: 5px; }
+@media (max-width: 420px) { .seg.pos-pay .ic, #paySel .ic { display: none; } }
+
+/* Diler oynasi: tugmalar chapda, hisobot o'ngda; ostida sana filtri */
+.dl-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.dl-grp { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dl-filter .inp { width: 150px; }
+@media (max-width: 640px) { .dl-filter .dl-grp:last-child { width: 100%; flex-wrap: nowrap; } .dl-filter .inp { width: auto; flex: 1 1 0; min-width: 0; padding: 8px 6px; } .dl-filter .btn { padding-inline: 10px; } }
+
+/* Dilerlar: qator bosiladi, Havola tugmasi rangli */
+.row-open { cursor: pointer; }
+.row-open:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.btn.btn-link { background: #047857; border-color: #047857; color: #fff; }
+.btn.btn-link:hover { background: #065F46; border-color: #065F46; }
+
 /* Ombor: ikki jadval yonma-yon sig'ishi uchun ixcham */
 #whBody .table th, #whBody .table td { padding: 9px 8px; font-size: 13px; }
 #whBody .table .badge { font-size: 11px; padding: 2px 8px; }

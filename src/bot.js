@@ -81,7 +81,7 @@ async function notifyCustomer(customerId, text) {
 
 function receiptText(r) {
   const lines = r.items.map(i => `• ${i.name} ×${i.qty} — ${fmtUz(i.line_total_uzs)} so'm`).join('\n');
-  const pay = { naqd: '💵 Naqd', karta: '💳 Plastik karta', nasiya: '📝 Nasiya' }[r.payment_method] || '💵 Naqd';
+  const pay = { naqd: '💵 Naqd', karta: '💳 Plastik karta', otkazma: '🏦 Pul o\'tkazma', nasiya: '📝 Nasiya' }[r.payment_method] || '💵 Naqd';
   const oldDebt = Number(r.old_debt_uzs || 0);
   const debtInfo = oldDebt > 0
     ? `📌 Eski nasiya: ${fmtUz(oldDebt)} so'm\n` +

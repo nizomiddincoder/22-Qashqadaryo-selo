@@ -5,7 +5,10 @@ const money = n => Math.round(Number(n) || 0).toString().replace(/\B(?=(\d{3})+(
 const qtyStr = n => String(Math.round(Number(n) * 1000) / 1000);
 const period = (from, to) => (from || 'boshidan') + ' — ' + (to || 'bugungacha');
 
-// receipts: [{id,t,status,items:[{name,unit,qty,unit_price,total}]}], payments: [{id,t,amount,note}]
+// Dilerga to'lov turlari (eski to'lovlarda tur yozilmagan)
+const PAY_METHODS = { naqd: 'Naqd', karta: 'Karta', otkazma: 'O\'tkazma' };
+
+// receipts: [{id,t,status,items:[{name,unit,qty,unit_price,total}]}], payments: [{id,t,amount,note,method}]
 // from/to: 'YYYY-MM-DD' yoki '' (cheklovsiz)
 function buildStatement(receipts, payments, from, to) {
   const upto = x => !to || x.t.slice(0, 10) <= to;
@@ -47,14 +50,14 @@ function buildStatement(receipts, payments, from, to) {
         if (!show) continue;
         taken += sum;
         rows.push({ t: e.t, kind: 'Qarzga olindi', doc: 'Kirim #' + e.id, name: i.name, qty: i.qty, unit: i.unit,
-          price: i.unit_price, debit: i.unit_price == null ? null : sum, credit: null, balance });
+          price: i.unit_price, debit: i.unit_price == null ? null : sum, credit: null, balance, by: e.r.by_name || '', note: e.r.note || '' });
       }
     } else {
       balance -= e.p.amount;
       if (show) {
         paid += e.p.amount;
-        rows.push({ t: e.t, kind: 'Pul berildi', doc: 'To\'lov', name: e.p.note || '', qty: null, unit: '',
-          price: null, debit: null, credit: e.p.amount, balance });
+        rows.push({ t: e.t, kind: 'Pul berildi', doc: PAY_METHODS[e.p.method] || 'To\'lov', method: e.p.method || '', name: e.p.note || '', qty: null, unit: '',
+          price: null, debit: null, credit: e.p.amount, balance, by: e.p.by_name || '', note: '' });
       }
     }
     if (!show) opening = balance;
@@ -75,7 +78,7 @@ function buildStatement(receipts, payments, from, to) {
   return {
     from, to, rows, opening, taken, paid, closing: opening + taken - paid,
     goods: [...goods.values()],
-    payments: pays.filter(inside).map(p => ({ t: p.t, amount: p.amount, note: p.note || '', parts: parts.get(p.id) || [] }))
+    payments: pays.filter(inside).map(p => ({ t: p.t, amount: p.amount, note: [PAY_METHODS[p.method], p.note].filter(Boolean).join(' - '), parts: parts.get(p.id) || [] }))
   };
 }
 
@@ -195,4 +198,4 @@ function buildPdf(dealer, shop, s) {
   return Buffer.from(pdf, 'latin1');
 }
 
-module.exports = { buildStatement, fillWorkbook, buildPdf };
+module.exports = { PAY_METHODS, buildStatement, fillWorkbook, buildPdf };

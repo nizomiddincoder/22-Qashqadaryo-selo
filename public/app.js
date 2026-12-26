@@ -61,6 +61,7 @@ const IC = {
   file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 14h6M9 17h4"/>',
   wallet: '<path d="M20 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15v13H5a2 2 0 0 1-2-2V5"/><path d="M16 13.5h.01"/>',
   card: '<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20M6 15h4"/>',
+  bank: '<path d="M3 10 12 4l9 6z"/><path d="M5.5 10v8M10 10v8M14 10v8M18.5 10v8M3 21h18"/>',
   cash: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>',
   book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
@@ -121,6 +122,7 @@ function avatar(name, size) {
 const PAY = {
   naqd: { label: 'Naqd', ic: 'cash' },
   karta: { label: 'Karta', ic: 'card' },
+  otkazma: { label: 'O\'tkazma', ic: 'bank' }, // perechisleniye
   nasiya: { label: 'Nasiya', ic: 'book' }
 };
 function payLabel(k) { return (PAY[k] || PAY.naqd).label; }
@@ -1313,8 +1315,8 @@ let NAV_COLLAPSED = localStorage.getItem('nav') === 'off';
 async function renderAdmin(tab) {
   document.onkeydown = null;
   ADMIN_TAB = tab || ADMIN_TAB;
-  if (ME.role !== 'finance' && (!SHOP_NAME || !USD_RATE)) { try { const st = await api('/settings'); SHOP_NAME = st.shop_name; setRate(st.usd_rate); } catch (e) { SHOP_NAME = SHOP_NAME || 'Savdo'; } }
-  if (ME.role !== 'finance') await loadBrand();
+  if (ME.role === 'admin' && (!SHOP_NAME || !USD_RATE)) { try { const st = await api('/settings'); SHOP_NAME = st.shop_name; setRate(st.usd_rate); } catch (e) { SHOP_NAME = SHOP_NAME || 'Savdo'; } }
+  if (ME.role === 'admin') await loadBrand();
   if (typeof aiDock === 'function') aiDock();
   app.innerHTML =
     '<div class="adm' + (NAV_COLLAPSED ? ' collapsed' : '') + '" id="admShell">' +
@@ -1328,9 +1330,9 @@ async function renderAdmin(tab) {
     navTabs().map(t => '<button class="' + (t[0] === ADMIN_TAB ? 'on' : '') + '" data-tab="' + t[0] + '" title="' + t[1] + '"' + (t[0] === ADMIN_TAB ? ' aria-current="page"' : '') + '><span class="nav-icon-box" style="--c:' + t[3] + '">' + icon(t[2]) + '</span><span class="nav-txt">' + t[1] + '</span></button>').join('') +
     '</nav>' +
     '<div class="side-foot">' +
-    '<div class="side-user">' + meAvatarHtml(ME.name || 'Admin', 34) + '<span class="me-name"><b>' + esc(ME.name || 'Admin') + '</b><span class="me-role">' + (ME.role === 'finance' ? 'Moliyachi' : 'Administrator') + '</span></span>' +
+    '<div class="side-user">' + meAvatarHtml(ME.name || 'Admin', 34) + '<span class="me-name"><b>' + esc(ME.name || 'Admin') + '</b><span class="me-role">' + (ME.role === 'finance' ? 'Moliyachi' : ME.role === 'warehouse' ? 'Omborchi' : 'Administrator') + '</span></span>' +
     '<button class="icon-btn" id="btnLogout" title="Chiqish" aria-label="Chiqish">' + icon('logout') + '</button></div>' +
-    '<div class="side-acts">' + (ME.role === 'finance' ? '<button id="btnSettings" hidden></button>' : '<button class="icon-btn' + (ADMIN_TAB === 'settings' ? ' on' : '') + '" id="btnSettings" title="Sozlamalar" aria-label="Sozlamalar">' + icon('settings') + '</button>') + scriptBtnHtml() + themeBtnHtml() +
+    '<div class="side-acts">' + (ME.role !== 'admin' ? '<button id="btnSettings" hidden></button>' : '<button class="icon-btn' + (ADMIN_TAB === 'settings' ? ' on' : '') + '" id="btnSettings" title="Sozlamalar" aria-label="Sozlamalar">' + icon('settings') + '</button>') + scriptBtnHtml() + themeBtnHtml() +
     '</div></div>' +
     '</aside>' +
     '<main class="adm-main" id="adminContent"></main>' +
@@ -1372,7 +1374,7 @@ function mobPrimary() {
 function mobNavHtml() {
   const all = navTabs(), prim = mobPrimary(), more = all.length > prim.length;
   const btn = t => '<button class="' + (t[0] === ADMIN_TAB ? 'on' : '') + '" data-mt="' + t[0] + '"><span class="mn-ic" style="--c:' + t[3] + '">' + icon(t[2]) + '</span><span class="mn-tx">' + t[1] + '</span></button>';
-  const extra = (ME && ME.role !== 'finance') ? [['settings', 'Sozlamalar', 'settings', '#94A3B8']] : [];
+  const extra = (ME && ME.role === 'admin') ? [['settings', 'Sozlamalar', 'settings', '#94A3B8']] : [];
   return '<nav class="mob-nav" id="mobNav" aria-label="Bo\'limlar">' + prim.map(btn).join('') +
     (more ? '<button data-more="1" class="' + (prim.some(t => t[0] === ADMIN_TAB) ? '' : 'on') + '"><span class="mn-ic" style="--c:#64748B">' + icon('menu') + '</span><span class="mn-tx">Yana</span></button>' : '') + '</nav>' +
     '<div class="more-sheet" id="moreSheet" hidden><div class="ms-back" data-close="1"></div><div class="ms-box"><div class="ms-head"><b>Bo\'limlar</b><button class="icon-btn flat" data-close="1" aria-label="Yopish">' + icon('x') + '</button></div>' +
@@ -1525,7 +1527,7 @@ async function renderDash(el) {
     '<div class="p-sub" style="text-align:center">Oylik tushum</div>' +
     '<div class="big-num" style="justify-content:center;font-size:26px">' + splitMoney(d.month.s) + '</div>' +
     areaSpark(d.series.days.map(x => x.s)) +
-    '<div class="pay-rows">' + ['naqd', 'karta', 'nasiya'].map(k => {
+    '<div class="pay-rows">' + Object.keys(PAY).map(k => {
       const p = d.pays.find(x => x.k === k) || { c: 0, s: 0 };
       const pct = payTotal ? Math.round(p.s / payTotal * 100) : 0;
       return '<div class="pay-row"><span class="pr-ic">' + icon(PAY[k].ic) + '</span><div class="pr-main">' +
@@ -1636,7 +1638,7 @@ function posPrice(it) { return POS.price[it.p.id] != null ? POS.price[it.p.id] :
 function posTotal() { return posItems().reduce((a, it) => a + posPrice(it) * it.qty, 0); }
 
 async function renderPos(el) {
-  const isFin = ME.role === 'finance';
+  const isFin = ME.role !== 'admin'; // moliyachi va omborchi: sotuvchi tanlash va mahsulot qo'shish yo'q
   const [pd, sd] = await Promise.all([api('/products'), isFin ? Promise.resolve({ sellers: [] }) : api('/sellers')]);
   CACHE = pd;
   setRate(pd.usd_rate);
@@ -2152,7 +2154,7 @@ async function renderSellersTab(el) {
     d.sellers.map(s =>
       '<tr class="' + (s.is_active ? '' : 'row-off') + '" data-led="' + s.id + '" style="cursor:pointer">' +
       '<td><div class="t-name">' + avatar(s.name, 36) + '<div><b>' + esc(s.name) + '</b><div class="sub">' + esc(s.phone || 'telefon yo\'q') + '</div></div></div></td>' +
-      '<td>' + (s.staff_role ? '<span class="badge ' + (s.staff_role === 'finance' ? 'b-info' : 'b-neu') + ' nodot">' + (s.staff_role === 'finance' ? 'Moliyachi' : 'Omborchi') + '</span>' : '<b class="num" style="letter-spacing:3px;color:var(--acc)">' + esc(s.pin_view || '—') + '</b>') + '</td>' +
+      '<td>' + (s.staff_role ? '<span class="badge ' + (s.staff_role === 'finance' ? 'b-info' : 'b-neu') + ' nodot">' + (s.staff_role === 'finance' ? 'Moliyachi' : 'Omborchi') + '</span> ' : '') + (s.pin_view || !s.staff_role ? '<b class="num" style="letter-spacing:3px;color:var(--acc)">' + esc(s.pin_view || '—') + '</b>' : '') + '</td>' +
       '<td class="r num">' + (s.salary_amount > 0 ? salaryText(s.salary_amount, s.salary_currency) : '<span class="muted">belgilanmagan</span>') + '</td>' +
       '<td class="r num">' + balCell(s.balance_uzs) + '</td>' +
       '<td>' + (s.is_active ? '<span class="badge b-ok">Faol</span>' : '<span class="badge b-no">Bloklangan</span>') + '</td></tr>'
@@ -2306,7 +2308,7 @@ async function openEmployeeLedger(id, onChange) {
     '<div class="emp-link' + (s.entered ? '' : ' new') + '"><div class="el-top"><b>' + icon('key', 's') + ' Xodim havolasi</b>' +
     (s.entered ? '<span class="badge b-ok">Kirgan</span>' : '<span class="badge b-warn">Hali kirmagan</span>') + '</div>' +
     '<div class="inv-box"><code>' + esc(s.link) + '</code><button class="icon-btn sm" id="elLinkCopy" title="Nusxalash" aria-label="Nusxalash">' + icon('file', 's') + '</button></div>' +
-    '<div class="muted sm">Xodimga yuboring — shu havola orqali login-parolsiz o\'z sahifasiga kiradi.</div>' +
+    '<div class="muted sm">Xodimga yuboring — shu havola orqali login-parolsiz kiradi. Ochiladi: <b>' + (s.staff_role ? 'xomashyo kirimi, mahsulot kirimi, sotuv, maosh' : 'faqat maosh va davomat') + '</b>.' + (s.staff_role ? '' : ' Kirim va sotuv ham kerak bo\'lsa — «Lavozim» tugmasidan Moliyachi qiling.') + '</div>' +
     '<button class="btn soft sm" id="elLinkNew" style="margin-top:6px">Havolani yangilash</button></div>' +
     '<div class="filters">' +
     '<button class="btn" id="elAdv">' + icon('cash', 's') + 'Avans berish</button>' +
@@ -2314,6 +2316,7 @@ async function openEmployeeLedger(id, onChange) {
     '<button class="btn soft" id="elEdit">' + icon('edit', 's') + 'Maoshni o\'zgartirish</button>' +
     '</div>' +
     '<div class="filters" style="margin-top:8px">' +
+    '<button class="btn soft" id="elRole">' + icon('users', 's') + 'Lavozim</button>' +
     (s.staff_role ? '' : '<button class="btn soft" id="elPin">' + icon('key', 's') + 'PIN almashtirish</button>') +
     '<button class="btn soft" id="elPhone">' + icon('phone', 's') + 'Telefon</button>' +
     '<button class="btn ' + (s.is_active ? 'danger-ghost' : 'soft') + '" id="elToggle">' + icon('pause', 's') + (s.is_active ? 'Bloklash' : 'Blokdan chiqarish') + '</button>' +
@@ -2338,6 +2341,16 @@ async function openEmployeeLedger(id, onChange) {
   $('elAdv').onclick = () => openSalaryEntry(id, 'avans', s.name, refresh);
   $('elSal').onclick = () => openSalaryEntry(id, 'oylik', s.name, refresh);
   $('elEdit').onclick = () => openEditSalary(id, s.salary_amount, s.salary_currency, refresh);
+  $('elRole').onclick = async () => {
+    const v = await fPrompt(s.name + ' — lavozimi', [{ label: 'Lavozim', type: 'select', value: s.staff_role || 'seller',
+      options: [['seller', 'Oddiy xodim — faqat maosh va davomat'], ['finance', 'Moliyachi — kirim, sotuv, maosh'], ['warehouse', 'Omborchi — kirim, sotuv, maosh']] }], 'Saqlash');
+    if (!v || v[0] === (s.staff_role || 'seller')) return refresh();
+    try {
+      const r = await api('/sellers/' + id + '/role', { method: 'PUT', body: { role: v[0] } });
+      toast('Lavozim saqlandi. Havolasi o\'zgarmadi', true);
+      if (r.pin) { openPinModal(r.pin, s.name + ' — PIN kodi'); if (onChange) onChange(); } else refresh();
+    } catch (e) { toast(e.message); }
+  };
   if ($('elPin')) $('elPin').onclick = async () => {
     if (await askModal('PIN almashtirilsinmi?', { okText: 'Almashtirish' })) {
       try { const r = await api('/sellers/' + id + '/reset-pin', { method: 'POST' }); openPinModal(r.pin, 'Yangi PIN'); if (onChange) onChange(); }
@@ -2971,6 +2984,7 @@ async function boot() {
   try {
     const d = await api('/auth/me');
     ME = d.me;
+    if (d.token) { TOKEN = d.token; localStorage.setItem('token', d.token); } // lavozimi o'zgargan
     if (ME.role === 'seller') { await renderEmployee(); if (typeof fEmpExtra === 'function') fEmpExtra(); }
     else if (ME.role === 'warehouse' || ME.role === 'finance') { ADMIN_TAB = 'wh'; renderAdmin('wh'); }
     else if (ME.role === 'customer') fCustomer();

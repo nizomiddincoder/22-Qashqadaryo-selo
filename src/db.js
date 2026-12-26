@@ -311,6 +311,8 @@ async function initDb() {
       by_name TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
+    -- To'lov turi: naqd / karta / otkazma; eski yozuvlarda NULL (noma'lum)
+    ALTER TABLE dealer_payments ADD COLUMN IF NOT EXISTS method TEXT;
     CREATE TABLE IF NOT EXISTS product_materials (
       product_id INT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
       material_id INT NOT NULL REFERENCES materials(id),

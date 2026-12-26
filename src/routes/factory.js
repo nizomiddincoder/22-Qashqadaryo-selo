@@ -10,7 +10,7 @@ const { monthAccrual, scanAttendance } = require('../attendance');
 const { buildQrPdf } = require('../qrpdf');
 const { overheadRate } = require('../overhead');
 const { loadDebts } = require('../debt-alloc');
-const { buildStatement, fillWorkbook, buildPdf } = require('../dealer-report');
+const { PAY_METHODS, buildStatement, fillWorkbook, buildPdf } = require('../dealer-report');
 
 const adminOnly = middleware('admin');
 const adminOrWh = middleware(['admin', 'warehouse', 'finance']); // moliyachi ham omborchi kabi ombor kirimini yozadi
@@ -198,15 +198,16 @@ async function loadReceipts(where, params, withPrices, all) {
   });
 }
 
+const day = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : ''; // noto'g'ri sana = cheklovsiz
+
 // Diler bilan oldi-berdi hisoboti: ?from=YYYY-MM-DD&to=YYYY-MM-DD (bo'sh bo'lsa cheklovsiz)
 router.get('/dealers/:id/report.:fmt', adminOnly, async (req, res, next) => {
   try {
     const d = (await q('SELECT id, name FROM dealers WHERE id = $1', [req.params.id])).rows[0];
     if (!d) throw new Error('Diler topilmadi');
-    const day = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
     const receipts = await loadReceipts('WHERE r.dealer_id = $1', [d.id], true, true);
-    const pays = (await q(`SELECT id, amount_uzs, note, ${fmtT('created_at')} AS t FROM dealer_payments WHERE dealer_id = $1`, [d.id])).rows;
-    const s = buildStatement(receipts, pays.map(p => ({ id: p.id, t: p.t, amount: num(p.amount_uzs), note: p.note || '' })),
+    const pays = (await q(`SELECT id, amount_uzs, note, method, ${fmtT('created_at')} AS t FROM dealer_payments WHERE dealer_id = $1`, [d.id])).rows;
+    const s = buildStatement(receipts, pays.map(p => ({ id: p.id, t: p.t, amount: num(p.amount_uzs), note: p.note || '', method: p.method })),
       day(req.query.from), day(req.query.to));
     const isPdf = req.params.fmt === 'pdf';
     res.setHeader('Content-Disposition', `attachment; filename="diler-${d.id}.${isPdf ? 'pdf' : 'xlsx'}"`);
@@ -227,13 +228,13 @@ router.get('/dealers/:id', adminOnly, async (req, res, next) => {
     const d = (await q('SELECT id, name, phone, tg_token, tg_chat_id IS NOT NULL AS linked FROM dealers WHERE id = $1', [req.params.id])).rows[0];
     if (!d) throw new Error('Diler topilmadi');
     const receipts = await loadReceipts('WHERE r.dealer_id = $1', [d.id], true, true);
-    const pays = (await q(`SELECT id, amount_uzs, note, by_name, ${fmtT('created_at')} AS t FROM dealer_payments WHERE dealer_id = $1 ORDER BY id DESC`, [d.id])).rows;
-    const bought = receipts.filter(r => r.status === 'priced').reduce((a, r) => a + r.total, 0);
-    const paid = pays.reduce((a, p) => a + num(p.amount_uzs), 0);
+    const pays = (await q(`SELECT id, amount_uzs, note, by_name, method, ${fmtT('created_at')} AS t FROM dealer_payments WHERE dealer_id = $1 ORDER BY id DESC`, [d.id])).rows;
+    const payments = pays.map(p => ({ id: p.id, amount: num(p.amount_uzs), note: p.note || '', by_name: p.by_name, method: p.method, t: p.t }));
+    const s = buildStatement(receipts, payments, day(req.query.from), day(req.query.to)); // jadval PDF/Excel hisobot bilan bir xil hisobdan chiqadi
     res.json({
       dealer: { id: d.id, name: d.name, phone: d.phone || '', linked: d.linked, link: tgLink('d_' + d.tg_token) },
-      receipts, payments: pays.map(p => ({ id: p.id, amount: num(p.amount_uzs), note: p.note || '', by_name: p.by_name, t: p.t })),
-      bought, paid, balance: bought - paid
+      from: s.from, to: s.to, opening: s.opening,
+      rows: s.rows, goods: s.goods, bought: s.taken, paid: s.paid, balance: s.closing
     });
   } catch (e) { next(e); }
 });
@@ -245,12 +246,13 @@ router.post('/dealers/:id/payments', adminOnly, async (req, res, next) => {
     const d = (await q('SELECT id, name, tg_chat_id FROM dealers WHERE id = $1 AND is_deleted = false', [req.params.id])).rows[0];
     if (!d) throw new Error('Diler topilmadi');
     const note = cleanText(req.body.note, 200) || null;
-    await q('INSERT INTO dealer_payments (dealer_id, amount_uzs, note, by_name) VALUES ($1, $2, $3, $4)', [d.id, amount, note, req.user.name]);
+    const method = Object.keys(PAY_METHODS).includes(req.body.method) ? req.body.method : null;
+    await q('INSERT INTO dealer_payments (dealer_id, amount_uzs, note, by_name, method) VALUES ($1, $2, $3, $4, $5)', [d.id, amount, note, req.user.name, method]);
     const sum = (await q(`SELECT
         coalesce((SELECT sum(${RECEIPT_TOTAL}) FROM material_receipts r WHERE r.dealer_id = $1 AND r.status = 'priced'), 0) AS bought,
         coalesce((SELECT sum(amount_uzs) FROM dealer_payments WHERE dealer_id = $1), 0) AS paid`, [d.id])).rows[0];
     const bal = num(sum.bought) - num(sum.paid);
-    bot.notifyDealer(d.id, `💸 Sizga to'lov qilindi: ${bot.fmtUz(amount)} so'm` + (note ? `\n📝 ${note}` : '') +
+    bot.notifyDealer(d.id, `💸 Sizga to'lov qilindi: ${bot.fmtUz(amount)} so'm` + (method ? `\n💳 To'lov turi: ${PAY_METHODS[method]}` : '') + (note ? `\n📝 ${note}` : '') +
       `\n${bal > 0 ? '📕 Qolgan qarz: ' + bot.fmtUz(bal) + " so'm" : bal < 0 ? '💼 Oldindan to\'langan: ' + bot.fmtUz(-bal) + " so'm" : '✅ Hisob-kitob to\'liq yopildi'}`).catch(() => {});
     res.json({ ok: true, balance: bal, notified: !!(d.tg_chat_id && process.env.BOT_TOKEN) });
   } catch (e) { next(e); }
@@ -992,13 +994,13 @@ router.get('/portal/dealer', dealerOnly, async (req, res, next) => {
     const d = (await q('SELECT id, name FROM dealers WHERE id = $1 AND is_deleted = false', [req.user.id])).rows[0];
     if (!d) throw new Error('Diler topilmadi');
     const receipts = await loadReceipts('WHERE r.dealer_id = $1', [d.id], true);
-    const pays = (await q(`SELECT id, amount_uzs, note, ${fmtT('created_at')} AS t FROM dealer_payments WHERE dealer_id = $1 ORDER BY id DESC`, [d.id])).rows;
+    const pays = (await q(`SELECT id, amount_uzs, note, method, ${fmtT('created_at')} AS t FROM dealer_payments WHERE dealer_id = $1 ORDER BY id DESC`, [d.id])).rows;
     const bought = receipts.filter(r => r.status === 'priced').reduce((a, r) => a + r.total, 0);
     const paid = pays.reduce((a, p) => a + num(p.amount_uzs), 0);
     res.json({
       name: d.name, bought, paid, balance: bought - paid,
       receipts: receipts.map(r => ({ id: r.id, status: r.status, t: r.t, note: r.note, items: r.items, total: r.status === 'priced' ? r.total : null })),
-      payments: pays.map(p => ({ id: p.id, amount: num(p.amount_uzs), note: p.note || '', t: p.t }))
+      payments: pays.map(p => ({ id: p.id, amount: num(p.amount_uzs), note: p.note || '', method: p.method || '', t: p.t }))
     });
   } catch (e) { next(e); }
 });

@@ -5,6 +5,14 @@ const { sign, checkPin, hashPin, middleware, verifyInitData, isAdminTg } = requi
 const anyAuth = middleware();
 const adminOnly = middleware('admin');
 
+// Xodimning hozirgi roli: lavozim (moliyachi/omborchi) berilgan bo'lsa o'sha, aks holda oddiy xodim
+async function employeeMe(s) {
+  if (!s.staff_id) return { role: 'seller', id: s.id, name: s.name };
+  const su = (await q('SELECT id, name, role, is_active FROM staff_users WHERE id = $1', [s.staff_id])).rows[0];
+  if (!su || !su.is_active) throw new Error('Hisobingiz bloklangan. Rahbaringizga murojaat qiling.');
+  return { role: su.role, id: su.id, name: su.name };
+}
+
 // Oddiy PIN himoyasi: 10 daqiqada 8 marta xato urilgan IP bloklanadi
 const fails = new Map();
 function tooMany(ip) {
@@ -29,7 +37,8 @@ router.post('/login-pin', async (req, res, next) => {
     if (!s) { recordFail(req.ip); throw new Error('PIN xato yoki sotuvchi bloklangan'); }
     fails.delete(req.ip);
     q('UPDATE sellers SET last_login_at = now() WHERE id = $1', [s.id]).catch(() => {});
-    res.json({ token: await sign({ role: 'seller', id: s.id, name: s.name }), me: { role: 'seller', id: s.id, name: s.name } });
+    const me = await employeeMe(s);
+    res.json({ token: await sign(me), me });
   } catch (e) { next(e); }
 });
 
@@ -100,12 +109,7 @@ router.post('/staff-link', async (req, res, next) => {
     if (!s) { recordFail(req.ip); throw new Error('Havola yaroqsiz yoki yangilangan. Rahbaringizdan yangisini so\'rang.'); }
     if (!s.is_active) throw new Error('Hisobingiz bloklangan. Rahbaringizga murojaat qiling.');
     await q('UPDATE sellers SET last_login_at = now() WHERE id = $1', [s.id]);
-    let me = { role: 'seller', id: s.id, name: s.name };
-    if (s.staff_id) {
-      const su = (await q('SELECT id, name, role, is_active FROM staff_users WHERE id = $1', [s.staff_id])).rows[0];
-      if (!su || !su.is_active) throw new Error('Hisobingiz bloklangan. Rahbaringizga murojaat qiling.');
-      me = { role: su.role, id: su.id, name: su.name };
-    }
+    const me = await employeeMe(s);
     res.json({ token: await sign(me), me });
   } catch (e) { next(e); }
 });
@@ -161,6 +165,18 @@ router.post('/change-password', adminOnly, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-router.get('/me', middleware('*'), (req, res) => res.json({ me: req.user }));
+// Lavozim keyin o'zgargan bo'lsa (eski havola, botdagi eski tugma yoki ochiq qolgan sessiya) — yangi rol bilan token qaytadi
+router.get('/me', middleware('*'), async (req, res, next) => {
+  try {
+    const u = req.user;
+    let me = null;
+    if (u.role === 'seller') {
+      const s = (await q('SELECT id, name, staff_id FROM sellers WHERE id = $1', [u.id])).rows[0];
+      if (s) me = await employeeMe(s);
+    } else if (u.role === 'finance' || u.role === 'warehouse') me = await employeeMe({ staff_id: u.id });
+    if (me && me.role !== u.role) return res.json({ me, token: await sign(me) });
+    res.json({ me: u });
+  } catch (e) { next(e); }
+});
 
 module.exports = router;

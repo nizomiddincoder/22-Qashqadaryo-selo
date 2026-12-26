@@ -75,7 +75,10 @@ router.post('/sellers/:id/reset-pin', adminOnly, async (req, res, next) => {
 
 router.patch('/sellers/:id', adminOnly, async (req, res, next) => {
   try {
-    if (typeof req.body.is_active === 'boolean') await q('UPDATE sellers SET is_active = $1 WHERE id = $2', [req.body.is_active, req.params.id]);
+    if (typeof req.body.is_active === 'boolean') {
+      await q('UPDATE sellers SET is_active = $1 WHERE id = $2', [req.body.is_active, req.params.id]);
+      await q('UPDATE staff_users SET is_active = $1 WHERE id = (SELECT staff_id FROM sellers WHERE id = $2)', [req.body.is_active, req.params.id]);
+    }
     if (req.body.name) await q('UPDATE sellers SET name = $1 WHERE id = $2', [String(req.body.name).trim().slice(0, 60), req.params.id]);
     if (req.body.phone !== undefined) {
       const ph = String(req.body.phone || '').replace(/[^\d+]/g, '');
@@ -91,6 +94,42 @@ router.patch('/sellers/:id', adminOnly, async (req, res, next) => {
     }
     res.json({ ok: true });
   } catch (e) { next(e); }
+});
+
+/* Xodim lavozimi: 'finance' (moliyachi), 'warehouse' (omborchi) yoki 'seller' (oddiy xodim).
+   Xodimning havolasi, PIN'i, maoshi va davomati o'zgarmaydi — faqat ochiladigan sahifasi o'zgaradi. */
+router.put('/sellers/:id/role', adminOnly, async (req, res, next) => {
+  const role = String(req.body.role || '');
+  const client = await pool.connect();
+  try {
+    if (!['finance', 'warehouse', 'seller'].includes(role)) throw new Error('Lavozim noto\'g\'ri');
+    await client.query('BEGIN');
+    const s = (await client.query('SELECT id, name, is_active, staff_id, pin_view FROM sellers WHERE id = $1 AND is_system = false FOR UPDATE', [req.params.id])).rows[0];
+    if (!s) throw new Error('Xodim topilmadi');
+    let pin = null;
+    if (role === 'seller') {
+      if (s.staff_id) {
+        await client.query('UPDATE sellers SET staff_id = NULL WHERE id = $1', [s.id]);
+        await client.query('DELETE FROM staff_users WHERE id = $1', [s.staff_id]);
+        if (!s.pin_view) {
+          pin = await uniquePin(s.id);
+          await client.query('UPDATE sellers SET pin_hash = $1, pin_view = $2 WHERE id = $3', [hashPin(pin), pin, s.id]);
+        }
+      }
+    } else if (s.staff_id) {
+      await client.query('UPDATE staff_users SET role = $1 WHERE id = $2', [role, s.staff_id]);
+    } else {
+      // Login va tasodifiy parol: xodim havola yoki PIN bilan kiradi, parolni admin keyin qo'yishi mumkin
+      const su = (await client.query('INSERT INTO staff_users (name, username, pass_hash, role, is_active) VALUES ($1, $2, $3, $4, $5) RETURNING id',
+        [s.name, 'xodim' + s.id + '_' + crypto.randomBytes(2).toString('hex'), hashPin(crypto.randomBytes(24).toString('hex')), role, s.is_active])).rows[0];
+      await client.query('UPDATE sellers SET staff_id = $1 WHERE id = $2', [su.id, s.id]);
+    }
+    await client.query('COMMIT');
+    res.json({ ok: true, pin });
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    next(e);
+  } finally { client.release(); }
 });
 
 /* ================= Xodim maoshi: avans va oylik ================= */
@@ -882,7 +921,7 @@ async function buildReport(period, value, res, filename) {
   ], sales.map(s => ({
     id: s.id, t: s.t, seller: s.seller, customer: s.customer_name, items: s.items || '',
     sum: s.is_cancelled ? 0 : Number(s.total_uzs),
-    pay: { naqd: 'Naqd', karta: 'Karta', nasiya: 'Nasiya' }[s.payment_method] || 'Naqd',
+    pay: { naqd: 'Naqd', karta: 'Karta', otkazma: 'O\'tkazma', nasiya: 'Nasiya' }[s.payment_method] || 'Naqd',
     olddebt: s.payment_method === 'nasiya' ? Number(s.old_debt_uzs || 0) : '',
     totdebt: s.payment_method === 'nasiya' ? Number(s.old_debt_uzs || 0) + Number(s.total_uzs) : '',
     status: s.is_cancelled ? 'BEKOR (' + (s.cancelled_by || '') + (s.cancel_reason ? ': ' + s.cancel_reason : '') + ')' : 'sotilgan'

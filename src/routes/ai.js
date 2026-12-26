@@ -79,7 +79,7 @@ function repSales(s) {
   return L('📈 **Sotuv hisoboti**',
     `• Bugun: ${s.today.count} ta savdo, ${fm(s.today.sum)} so'm${trend(dp)} — kecha ${fm(s.yesterday.sum)}`,
     `• Shu oy: ${s.month.count} ta savdo, ${fm(s.month.sum)} so'm${trend(mp)} — o'tgan oyning shu davriga nisbatan`,
-    s.by_method.length ? '• To\'lov usullari: ' + s.by_method.map(m => `${{ naqd: 'naqd', karta: 'karta', nasiya: 'nasiya' }[m.k] || m.k} ${short(m.s)}`).join(', ') : '',
+    s.by_method.length ? '• To\'lov usullari: ' + s.by_method.map(m => `${{ naqd: 'naqd', karta: 'karta', otkazma: 'o\'tkazma', nasiya: 'nasiya' }[m.k] || m.k} ${short(m.s)}`).join(', ') : '',
     s.top_products.length ? '• Eng ko\'p sotilgan: ' + s.top_products.slice(0, 3).map(p => `${p.n} (${short(p.s)})`).join(', ') : '',
     s.sellers.length ? '• Sotuvchilar: ' + s.sellers.slice(0, 3).map(p => `${p.n} — ${p.c} ta, ${short(p.s)}`).join('; ') : '');
 }

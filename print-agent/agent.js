@@ -286,7 +286,7 @@ function buildEscpos(r, reprint) {
     if (hasUsd) lr('Olingan Yuk:', formatUsd(usdOf(tot)) + ' ' + formatMoney(tot) + ' so`m');
     else lr('Olingan Yuk:', formatMoney(tot) + ' so`m');
   }
-  text('To`lov uslubi: ' + ({ naqd: 'Naqd', karta: 'Plastik karta', nasiya: 'Nasiya' }[r.payment_method] || 'Naqd')); nl();
+  text('To`lov uslubi: ' + ({ naqd: 'Naqd', karta: 'Plastik karta', otkazma: 'Pul o`tkazma', nasiya: 'Nasiya' }[r.payment_method] || 'Naqd')); nl();
 
   if (r.is_cancelled) {
     bold(1); push(0x1b, 0x61, 0x01); center('*** BEKOR QILINGAN ***'); push(0x1b, 0x61, 0x00); bold(0);

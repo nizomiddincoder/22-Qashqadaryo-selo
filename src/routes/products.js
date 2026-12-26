@@ -4,7 +4,7 @@ const { q, pool, getSettings } = require('../db');
 const { middleware } = require('../auth');
 
 const anyAuth = middleware();
-const finAuth = middleware(['admin', 'seller', 'finance']);
+const finAuth = middleware(['admin', 'seller', 'finance', 'warehouse']);
 const adminOnly = middleware('admin');
 const TZ = 'Asia/Tashkent';
 

@@ -619,12 +619,11 @@ FTABS.dealers = async function (el) {
     '<button class="btn" id="fNewDealer">' + icon('plus', 's') + 'Diler qo\'shish</button>') +
     (bi.username ? '' : '<div class="panel" style="margin-bottom:12px">' + noBot + '</div>') +
     '<div class="table-wrap"><table class="table"><thead><tr><th>Diler</th><th>Bot</th><th class="r">Jami kirim</th><th class="r">To\'langan</th><th class="r">Qoldiq (qarz)</th><th></th></tr></thead><tbody>' +
-    (d.dealers.map(x => '<tr><td><b>' + esc(x.name) + '</b>' + (x.source === 'bot' ? ' <span class="badge b-neu nodot">' + icon('send', 's') + ' Botdan</span>' : '') + (x.is_new && x.source === 'bot' ? ' <span class="badge b-ok nodot">Yangi</span>' : '') + '<div class="sub muted">' + esc(x.phone) + (x.pending ? ' · <span style="color:var(--warning-strong)">' + x.pending + ' ta narx kutilmoqda</span>' : '') + '</div></td>' +
+    (d.dealers.map(x => '<tr class="row-open" data-open="' + x.id + '" tabindex="0" title="Ochish uchun bosing"><td><b>' + esc(x.name) + '</b>' + (x.source === 'bot' ? ' <span class="badge b-neu nodot">' + icon('send', 's') + ' Botdan</span>' : '') + (x.is_new && x.source === 'bot' ? ' <span class="badge b-ok nodot">Yangi</span>' : '') + '<div class="sub muted">' + esc(x.phone) + (x.pending ? ' · <span style="color:var(--warning-strong)">' + x.pending + ' ta narx kutilmoqda</span>' : '') + '</div></td>' +
       '<td>' + (x.linked ? '<span class="badge b-ok">Ulangan</span>' : '<span class="badge b-neu">Ulanmagan</span>') + '</td>' +
       '<td class="r num">' + fmt(x.bought) + '</td><td class="r num">' + fmt(x.paid) + '</td>' +
-      '<td class="r num"><b style="color:' + (x.balance > 0 ? 'var(--danger-strong)' : 'inherit') + '">' + fmt(x.balance) + '</b></td>' +
-      '<td><div class="acts">' + (x.link ? '<button class="btn ghost sm" data-link="' + x.id + '">' + icon('send', 's') + 'Havola</button>' : '') +
-      '<button class="btn ghost sm" data-open="' + x.id + '">Ochish</button>' +
+      '<td class="r num">' + fDealerBal(x.balance) + '</td>' +
+      '<td><div class="acts">' + (x.link ? '<button class="btn sm btn-link" data-link="' + x.id + '">' + icon('send', 's') + 'Havola</button>' : '') +
       '<button class="icon-btn sm flat danger" data-del="' + x.id + '" aria-label="O\'chirish">' + icon('trash', 's') + '</button></div></td></tr>'
     ).join('') || '<tr><td colspan="6"><div class="empty">' + icon('store') + 'Hali diler yo\'q</div></td></tr>') + '</tbody></table></div>';
   $('fNewDealer').onclick = async () => {
@@ -639,14 +638,23 @@ FTABS.dealers = async function (el) {
   el.onclick = async e => {
     const l = e.target.closest('[data-link]');
     if (l) return fCopy(d.dealers.find(x => x.id === +l.dataset.link).link, 'Havola nusxalandi — dilerga yuboring');
-    const o = e.target.closest('[data-open]');
-    if (o) return fDealerDetail(+o.dataset.open);
     const dl = e.target.closest('[data-del]');
-    if (dl && await askModal('Diler o\'chirilsinmi?', { text: 'Kirim tarixi saqlanadi.', okText: 'O\'chirish', danger: true })) {
+    if (dl) {
+      if (!(await askModal('Diler o\'chirilsinmi?', { text: 'Kirim tarixi saqlanadi.', okText: 'O\'chirish', danger: true }))) return;
       try { await api('/dealers/' + dl.dataset.del, { method: 'DELETE' }); renderTab('dealers'); } catch (err) { toast(err.message); }
+      return;
     }
+    // Qatorning istalgan joyi bosilsa — diler oynasi
+    const o = e.target.closest('[data-open]');
+    if (o) fDealerDetail(+o.dataset.open);
   };
+  el.querySelectorAll('[data-open]').forEach(r => r.onkeydown = e => { if (e.key === 'Enter' && e.target === r) fDealerDetail(+r.dataset.open); });
 };
+// Qoldiq: musbat — biz qarzmiz, manfiy — ortiqcha to'langan (minus o'rniga so'z bilan)
+function fDealerBal(b) {
+  return '<b style="color:' + (b > 0 ? 'var(--danger-strong)' : b < 0 ? 'var(--success-strong)' : 'inherit') + '">' + fmt(Math.abs(b)) + '</b>' +
+    (b < 0 ? '<div class="sub muted">ortiqcha to\'langan</div>' : '');
+}
 
 /* Kirimdagi har bir mahsulot: nomi, miqdori, birligi, narxi va summasi (diler ham, admin ham ko'radi) */
 function fItemRow(name, qty, unit, price, total) {
@@ -661,59 +669,92 @@ function fReceiptBlock(r) {
     '<div style="padding-left:12px">' + r.items.map(i => fItemRow(i.name, i.qty, i.unit, i.unit_price, i.total)).join('') + '</div></div>';
 }
 
-/* Hisobot yuklashdan oldin muddat tanlanadi */
-function fDealerReport(id, name, ext) {
+/* PDF va Excel tugmalari uchun fayl belgilari */
+const REP_ICON = {
+  pdf: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#E5252A" d="M5 1h10l6 6v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2z"/><path fill="#fff" opacity=".45" d="M15 1l6 6h-4a2 2 0 0 1-2-2z"/><text x="12" y="17.5" text-anchor="middle" font-family="Arial,sans-serif" font-size="7.6" font-weight="700" fill="#fff">PDF</text></svg>',
+  xlsx: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="16" height="20" rx="2" fill="#21A366"/><path fill="#33C481" d="M15 2h6a2 2 0 0 1 2 2v5h-8z"/><path fill="#185C37" d="M7 15h16v5a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z"/><rect x="1" y="6" width="12" height="12" rx="1.5" fill="#107C41"/><path d="M4.5 9l5 6M9.5 9l-5 6" stroke="#fff" stroke-width="1.8"/></svg>'
+};
+const fqs = n => fq(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+// Jami miqdor: har xil birlik (kg, dona...) alohida qo'shiladi
+function fQtySum(goods) {
+  const m = {};
+  goods.forEach(g => { m[g.unit] = (m[g.unit] || 0) + g.qty; });
+  return Object.keys(m).map(k => fqs(m[k]) + ' ' + esc(k)).join(' + ');
+}
+function fDealerRanges() {
   const iso = d => d.toLocaleDateString('sv-SE');
   const now = new Date(), y = now.getFullYear(), m = now.getMonth();
-  const ranges = [['Bugun', iso(now), iso(now)], ['Shu oy', iso(new Date(y, m, 1)), iso(now)],
-    ['O\'tgan oy', iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))], ['Hammasi', '', '']];
-  openModal('<h3><img src="/favicon.svg" width="22" height="22" alt=""> ' + (ext === 'pdf' ? 'PDF' : 'Excel') + ' — muddatni tanlang</h3>' +
-    '<div class="muted sm">' + esc(name) + '</div>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">' + ranges.map((r, i) => '<button class="btn ghost sm" data-range="' + i + '">' + esc(r[0]) + '</button>').join('') + '</div>' +
-    '<label class="auth-lbl">Qaysi sanadan</label><input class="inp" type="date" id="repFrom" value="' + ranges[1][1] + '">' +
-    '<label class="auth-lbl" style="margin-top:10px">Qaysi sanagacha</label><input class="inp" type="date" id="repTo" value="' + ranges[1][2] + '">' +
-    '<div class="modal-btns"><button class="btn ghost" id="repBack">Orqaga</button><button class="btn" id="repGo">Yuklab olish</button></div>');
-  document.querySelectorAll('[data-range]').forEach(b => b.onclick = () => {
-    const r = ranges[+b.dataset.range];
-    $('repFrom').value = r[1]; $('repTo').value = r[2];
-  });
-  $('repBack').onclick = () => fDealerDetail(id);
-  $('repGo').onclick = () => {
-    const from = $('repFrom').value, to = $('repTo').value;
-    if (from && to && from > to) return toast('Boshlanish sanasi tugash sanasidan keyin bo\'lib qoldi');
-    const file = 'diler-' + name.trim().replace(/\s+/g, '-') + '_' + (from || 'boshidan') + '_' + (to || iso(now)) + '.' + ext;
-    downloadFile('/dealers/' + id + '/report.' + ext + '?from=' + from + '&to=' + to, file);
-  };
+  return [['Hammasi', '', ''], ['Bugun', iso(now), iso(now)], ['Shu oy', iso(new Date(y, m, 1)), iso(now)],
+    ['O\'tgan oy', iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))]];
 }
 
-async function fDealerDetail(id) {
+// from/to: 'YYYY-MM-DD' yoki '' — oynadagi hamma raqam, PDF va Excel ham shu oraliq bo'yicha
+async function fDealerDetail(id, from = '', to = '') {
   let d;
-  try { d = await api('/dealers/' + id); } catch (e) { return toast(e.message); }
+  try { d = await api('/dealers/' + id + '?from=' + from + '&to=' + to); } catch (e) { return toast(e.message); }
+  const wait = '<span class="badge b-warn nodot">narx kutilmoqda</span>';
+  const red = v => '<b style="color:var(--danger-strong)">' + v + '</b>', green = v => '<b style="color:var(--success-strong)">' + v + '</b>';
+  const qty = fQtySum(d.goods), ranges = fDealerRanges();
+  const goods = '<div class="table-wrap"><table class="table"><thead><tr><th>Mahsulot</th><th class="r">Jami miqdor</th><th class="r">Narxi</th><th class="r">Summasi</th><th class="r">To\'langan</th><th class="r">Qolgan qarz</th></tr></thead><tbody>' +
+    (d.goods.map(g => '<tr><td><b>' + esc(g.name) + '</b></td><td class="r">' + fqs(g.qty) + ' ' + esc(g.unit) + '</td>' +
+      (g.price == null ? '<td class="r" colspan="4">' + wait + '</td>'
+        : '<td class="r">' + fmt(g.price) + '</td><td class="r"><b>' + fmt(g.total) + '</b></td><td class="r">' + green(fmt(g.paid)) + '</td><td class="r">' + (g.total > g.paid ? red(fmt(g.total - g.paid)) : '0') + '</td>') + '</tr>').join('')
+      || '<tr><td colspan="6"><div class="empty">Kirim yo\'q</div></td></tr>') + '</tbody></table></div>';
+  // Barcha amaliyotlar bitta jadvalda: yangisi tepada, har qatordan keyingi qoldiq bilan
+  const ops = '<div class="table-wrap"><table class="table"><thead><tr><th>Sana</th><th>Amaliyot</th><th>Mahsulot / izoh</th><th class="r">Miqdor</th><th class="r">Narxi</th><th class="r">Olingan mahsulot</th><th class="r">Berilgan pul</th><th class="r">Qoldiq (qarz)</th></tr></thead><tbody>' +
+    (d.rows.slice().reverse().map(r => {
+      const pay = r.credit != null;
+      return '<tr><td style="white-space:nowrap">' + r.t + '</td><td>' + (pay ? '<span class="badge b-ok nodot">Pul berildi</span>' + (PAY_UZ[r.method] ? '<div class="sub"><b>' + PAY_UZ[r.method] + '</b></div>' : '') : '<span class="badge b-info nodot">' + esc(r.doc) + '</span>') +
+        (r.by ? '<div class="sub muted">' + esc(r.by) + '</div>' : '') + '</td>' +
+        '<td>' + (pay ? esc(r.name || '—') : '<b>' + esc(r.name) + '</b>') + (r.note ? '<div class="sub muted">' + esc(r.note) + '</div>' : '') + '</td>' +
+        '<td class="r">' + (pay ? '—' : fqs(r.qty) + ' ' + esc(r.unit)) + '</td><td class="r">' + (pay ? '—' : r.price == null ? wait : fmt(r.price)) + '</td>' +
+        '<td class="r">' + (r.debit == null ? '—' : red('+ ' + fmt(r.debit))) + '</td><td class="r">' + (pay ? green('− ' + fmt(r.credit)) : '—') + '</td>' +
+        '<td class="r">' + fDealerBal(r.balance) + '</td></tr>';
+    }).join('') || '<tr><td colspan="8"><div class="empty">' + (from || to ? 'Bu sanalarda amaliyot yo\'q' : 'Hali amaliyot yo\'q') + '</div></td></tr>') +
+    (d.opening ? '<tr><td colspan="7"><b>' + from + ' dan oldingi qoldiq</b></td><td class="r">' + fDealerBal(d.opening) + '</td></tr>' : '') + '</tbody>' +
+    (d.rows.length ? '<tfoot><tr><td colspan="3">Jami</td><td class="r">' + (qty || '—') + '</td><td></td><td class="r">' + fmt(d.bought) + '</td><td class="r">' + fmt(d.paid) + '</td><td class="r">' + fDealerBal(d.balance) + '</td></tr></tfoot>' : '') + '</table></div>';
   openModal('<h3>' + icon('store') + esc(d.dealer.name) + '</h3>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><span class="muted sm">Oldi-berdi hisoboti:</span>' +
-    ['pdf', 'xlsx'].map(f => '<button class="btn ghost sm" data-rep="' + f + '"><img src="/favicon.svg" width="18" height="18" alt=""> ' + (f === 'pdf' ? 'PDF' : 'Excel') + '</button>').join('') + '</div>' +
-    '<div class="stat-cards"><div class="scard"><div class="sc-l">Jami kirim</div><div class="sc-v num">' + fmt(d.bought) + '</div></div>' +
+    '<div class="dl-bar"><div class="dl-grp"><button class="btn" id="dPay">' + icon('cash', 's') + 'To\'lov qilish</button>' +
+    (d.dealer.link ? '<button class="btn btn-link" id="dLink">' + icon('send', 's') + 'Bot havolasi</button>' : '') + '</div>' +
+    '<div class="dl-grp"><span class="muted sm">Oldi-berdi hisoboti:</span>' +
+    ['pdf', 'xlsx'].map(f => '<button class="btn ghost" data-rep="' + f + '">' + REP_ICON[f] + (f === 'pdf' ? 'PDF' : 'Excel') + '</button>').join('') + '</div></div>' +
+    '<div class="dl-bar dl-filter"><div class="dl-grp">' + ranges.map((r, i) => '<button class="btn sm ' + (r[1] === from && r[2] === to ? '' : 'ghost') + '" data-range="' + i + '">' + esc(r[0]) + '</button>').join('') + '</div>' +
+    '<div class="dl-grp"><input class="inp" type="date" id="dFrom" aria-label="Qaysi sanadan" value="' + from + '"><span class="muted">—</span>' +
+    '<input class="inp" type="date" id="dTo" aria-label="Qaysi sanagacha" value="' + to + '"><button class="btn soft" id="dShow">Ko\'rsatish</button></div></div>' +
+    '<div class="stat-cards"><div class="scard"><div class="sc-l">Jami kirim</div><div class="sc-v num">' + fmt(d.bought) + '</div><div class="sub muted num">Miqdori: <b>' + (qty || '0') + '</b></div></div>' +
     '<div class="scard"><div class="sc-l">To\'langan</div><div class="sc-v num" style="color:var(--success-strong)">' + fmt(d.paid) + '</div></div>' +
-    '<div class="scard"><div class="sc-l">Qoldiq (qarz)</div><div class="sc-v num" style="color:' + (d.balance > 0 ? 'var(--danger-strong)' : 'inherit') + '">' + fmt(d.balance) + '</div></div></div>' +
-    '<div style="display:flex;gap:8px;margin:12px 0"><button class="btn" id="dPay">' + icon('cash', 's') + 'To\'lov qilish</button>' +
-    (d.dealer.link ? '<button class="btn ghost" id="dLink">' + icon('send', 's') + 'Bot havolasi</button>' : '') + '</div>' +
-    '<div class="p-title" style="margin:8px 0">Kirimlar</div>' +
-    (d.receipts.map(fReceiptBlock).join('') || '<div class="empty">Kirim yo\'q</div>') +
-    '<div class="p-title" style="margin:12px 0 8px">To\'lovlar</div>' +
-    (d.payments.map(p => '<div class="li-row"><div>' + p.t + '<div class="sub muted">' + esc(p.note) + ' ' + esc(p.by_name) + '</div></div><b class="num" style="color:var(--success-strong)">− ' + fmt(p.amount) + '</b></div>').join('') || '<div class="empty">To\'lov yo\'q</div>') +
+    '<div class="scard"><div class="sc-l">' + (d.balance < 0 ? 'Ortiqcha to\'langan' : 'Qoldiq (qarz)') + '</div><div class="sc-v num" style="color:' + (d.balance > 0 ? 'var(--danger-strong)' : d.balance < 0 ? 'var(--success-strong)' : 'inherit') + '">' + fmt(Math.abs(d.balance)) + '</div>' +
+    (to ? '<div class="sub muted">' + to + ' holatiga</div>' : '') + '</div></div>' +
+    '<div class="p-title" style="margin:14px 0 8px">Mahsulotlar bo\'yicha</div>' + goods +
+    '<div class="p-title" style="margin:18px 0 8px">Barcha oldi-berdilar</div>' + ops +
     '<div class="modal-btns"><button class="btn ghost" id="dClose">Yopish</button></div>', true);
-  document.querySelectorAll('[data-rep]').forEach(b => b.onclick = () => fDealerReport(id, d.dealer.name, b.dataset.rep));
+  document.querySelector('#modalRoot .modal').classList.add('pf-modal'); // keng oyna — jadval sig'ishi uchun
+  document.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { const r = ranges[+b.dataset.range]; fDealerDetail(id, r[1], r[2]); });
+  // Qo'lda kiritilgan sanalar; noto'g'ri oraliq bo'lsa null
+  const picked = () => {
+    const a = $('dFrom').value, b = $('dTo').value;
+    if (a && b && a > b) { toast('Boshlanish sanasi tugash sanasidan keyin bo\'lib qoldi'); return null; }
+    return [a, b];
+  };
+  $('dShow').onclick = () => { const r = picked(); if (r) fDealerDetail(id, r[0], r[1]); };
+  document.querySelectorAll('[data-rep]').forEach(b => b.onclick = () => {
+    const r = picked(), ext = b.dataset.rep;
+    if (!r) return;
+    const file = 'diler-' + d.dealer.name.trim().replace(/\s+/g, '-') + '_' + (r[0] || 'boshidan') + '_' + (r[1] || fDealerRanges()[1][1]) + '.' + ext;
+    downloadFile('/dealers/' + id + '/report.' + ext + '?from=' + r[0] + '&to=' + r[1], file);
+  });
   $('dClose').onclick = () => { closeModal(); if (ADMIN_TAB === 'dealers') renderTab('dealers'); };
   if ($('dLink')) $('dLink').onclick = () => fCopy(d.dealer.link, 'Havola nusxalandi');
   $('dPay').onclick = async () => {
-    const v = await fPrompt('Dilerga to\'lov', [{ label: 'Summa (so\'m)', num: true }, { label: 'Izoh (ixtiyoriy)' }], 'To\'lash');
-    if (!v) return fDealerDetail(id);
+    const v = await fPrompt('Dilerga to\'lov', [{ label: 'Summa (so\'m)', num: true },
+      { label: 'To\'lov turi', type: 'select', value: 'naqd', options: [['naqd', 'Naqd'], ['karta', 'Karta'], ['otkazma', 'Pul o\'tkazma (perechisleniye)']] }, { label: 'Izoh (ixtiyoriy)' }], 'To\'lash');
+    if (!v) return fDealerDetail(id, from, to);
     try {
-      const r = await api('/dealers/' + id + '/payments', { method: 'POST', body: { amount: fnum(v[0]), note: v[1] } });
+      const r = await api('/dealers/' + id + '/payments', { method: 'POST', body: { amount: fnum(v[0]), method: v[1], note: v[2] } });
       toast(r.notified ? 'To\'lov yozildi, dilerga xabar yuborildi' : 'To\'lov yozildi. Diler botga ulanmagan — xabar bormadi', true);
     }
     catch (e) { toast(e.message); }
-    fDealerDetail(id);
+    fDealerDetail(id, from, to);
   };
 }
 
@@ -1033,7 +1074,7 @@ async function fWarehouse() {
 /* ==========================================================
    MIJOZ SAHIFASI (bot orqali)
    ========================================================== */
-const PAY_UZ = { naqd: 'Naqd', karta: 'Karta', nasiya: 'Nasiya' };
+const PAY_UZ = { naqd: 'Naqd', karta: 'Karta', otkazma: 'O\'tkazma', nasiya: 'Nasiya' };
 function fModalList(title, html) {
   openModal('<h3>' + title + '</h3><div style="max-height:60vh;overflow-y:auto">' + html + '</div>' +
     '<div class="modal-btns"><button class="btn ghost" id="mlClose">Yopish</button></div>', true);
@@ -1121,7 +1162,7 @@ async function fDealer() {
     '<div class="panel"><div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('history') + '</span><div class="p-title">Kirimlar tarixi</div></div></div>' +
     (d.receipts.map(fReceiptBlock).join('') || '<div class="empty">Kirim yo\'q</div>') + '</div>' +
     '<div class="panel" style="margin-top:12px"><div class="p-head"><div class="p-head-l"><span class="ttl-ic">' + icon('cash') + '</span><div class="p-title">Sizga berilgan pullar</div></div></div>' +
-    (d.payments.map(p => '<div class="li-row"><div>' + p.t + '<div class="sub muted">' + esc(p.note) + '</div></div><b class="num" style="color:var(--success-strong)">' + fmt(p.amount) + ' so\'m</b></div>').join('') || '<div class="empty">To\'lov yo\'q</div>') + '</div></div>';
+    (d.payments.map(p => '<div class="li-row"><div>' + p.t + '<div class="sub muted">' + [PAY_UZ[p.method], esc(p.note)].filter(Boolean).join(' · ') + '</div></div><b class="num" style="color:var(--success-strong)">' + fmt(p.amount) + ' so\'m</b></div>').join('') || '<div class="empty">To\'lov yo\'q</div>') + '</div></div>';
   $('btnRefresh').onclick = fDealer;
 }
 /* ==========================================================

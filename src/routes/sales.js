@@ -47,7 +47,7 @@ async function buildReceipt(saleId) {
   };
 }
 
-const PAY_METHODS = ['naqd', 'karta', 'nasiya'];
+const PAY_METHODS = ['naqd', 'karta', 'otkazma', 'nasiya'];
 // DATE ustunini 'YYYY-MM-DD' matnga aylantiradi (vaqt zonasi siljimasin)
 function dateStr(d) { if (!d) return null; if (typeof d === 'string') return d.slice(0, 10); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 
