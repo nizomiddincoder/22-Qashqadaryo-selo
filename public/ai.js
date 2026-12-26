@@ -3,7 +3,7 @@
    ========================================================== */
 'use strict';
 let AI_OPEN = false, AI_LOADED = false;
-const AI_QUICK = ['Shu oy foyda qancha?', 'Savdo hisoboti', 'Qarzdorlar kim?', 'Qaysi mahsulot yaxshi sotilyapti?', 'Leadlar qayerdan ko\'p kelyapti?', 'Ombor holati'];
+const AI_QUICK = ['Shu oy foyda qancha?', 'Savdo hisoboti', 'Qarzdorlar kim?', 'Dilerlarga qarzimiz qancha?', 'Qaysi mahsulot yaxshi sotilyapti?', 'Leadlar qayerdan ko\'p kelyapti?', 'Ombor holati'];
 
 const aiFmt = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
 
@@ -22,7 +22,7 @@ function aiMount() {
     '<button class="icon-btn sm flat" id="aiClose" aria-label="Yopish">' + icon('x', 's') + '</button></div>' +
     '<div class="ai-body" id="aiBody"></div>' +
     '<div class="ai-chips" id="aiChips">' + AI_QUICK.map(x => '<button class="ai-chip">' + esc(x) + '</button>').join('') + '</div>' +
-    '<form class="ai-form" id="aiForm"><input class="inp" id="aiQ" placeholder="Savol bering: masalan, shu oy foyda qancha?" autocomplete="off" maxlength="300"><button class="btn" id="aiSend" type="submit">' + icon('send', 's') + '</button></form>';
+    '<form class="ai-form" id="aiForm"><input class="inp" id="aiQ" placeholder="Savol yoki nom yozing: masalan, o\'tgan oy foyda" autocomplete="off" maxlength="300"><button class="btn" id="aiSend" type="submit">' + icon('send', 's') + '</button></form>';
   document.body.appendChild(box);
   $('aiClose').onclick = aiToggle;
   $('aiForm').onsubmit = e => { e.preventDefault(); const v = $('aiQ').value.trim(); if (v) aiAsk(v); };
